@@ -22,6 +22,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -181,6 +182,10 @@ final class HorizonsTerminal {
 
     private static String providerTag() {
         return provider + " · " + model;
+    }
+
+    private static int dp(float v) {
+        return HorizonsKit.dp(v);
     }
 
     private static Button mono(String label, int color) {

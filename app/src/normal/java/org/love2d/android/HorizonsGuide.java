@@ -25,6 +25,7 @@ final class HorizonsGuide {
     }
 
     static void show(Activity a) {
+        final android.app.Dialog d = new CodeLoveNotice.HostDialog(a);
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackground(HorizonsKit.smoothPanel(
@@ -129,7 +130,6 @@ final class HorizonsGuide {
         scroll.addView(rows, new ViewGroup.LayoutParams(-1, -2));
         body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        final android.app.Dialog d = new CodeLoveNotice.HostDialog(a);
         d.setContentView(body);
         d.setCanceledOnTouchOutside(true);
         d.show();
