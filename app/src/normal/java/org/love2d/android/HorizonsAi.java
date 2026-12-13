@@ -65,19 +65,49 @@ final class HorizonsAi {
 
     // ---------------------------------------------------------------- providers
     private static final String[] PROVIDER_IDS = {
-        "deepseek", "gemini", "glm", "openrouter", "ollama", "custom"
+        "deepseek", "gemini", "glm", "openrouter", "ollama", "custom",
+        "tokenator", "freepi"
     };
     private static final String[] PROVIDER_NAMES = {
-        "DeepSeek", "Gemini", "GLM (Z.ai)", "OpenRouter", "Ollama (local)", "Custom"
+        "DeepSeek", "Gemini", "GLM (Z.ai)", "OpenRouter", "Ollama (local)", "Custom",
+        "Tokenator", "Freepi"
     };
     private static final String[] PROVIDER_MODELS = {
         "deepseek-chat", "gemini-2.0-flash", "glm-4.7-flash", "meta-llama/llama-3.3-70b:free",
-        "qwen2.5:7b", "gpt-3.5-turbo"
+        "qwen2.5:7b", "gpt-3.5-turbo",
+        // Tokenator free tier (tokenator.cloud/en/free-models): daily
+        // allowances per model, strongest first.
+        "free-claude-opus-5.5",
+        // Freepi default (inference.freepi.ai); more via /model selector.
+        "deepseek-v4.1-flash"
     };
-    private static final boolean[] PROVIDER_NEEDS_KEY = { true, true, true, true, false, true };
+    private static final boolean[] PROVIDER_NEEDS_KEY = { true, true, true, true, false, true, true, true };
 
     /** Harness capability flags per provider: tool loop support. */
-    private static final boolean[] PROVIDER_TOOLS = { true, false, true, true, true, true };
+    private static final boolean[] PROVIDER_TOOLS = { true, false, true, true, true, true, true, true };
+
+    /** Tokenator free-model catalog (docs: tokenator.cloud/en/free-models).
+     *  Order = strongest first. [id, label, daily allowance, req/day]. */
+    static final String[][] TOKENATOR_FREE_MODELS = {
+        { "free-claude-opus-5.5", "Claude Opus 5.5 · 1M ctx · 3.5M tok/day · 20 req/day", "3.5M tokens / 20 requests a day" },
+        { "free-gpt-6.3-astra", "GPT-6.3 Astra · 1.05M ctx · 4M tok/day · 40 req/day", "4M tokens / 40 requests a day" },
+        { "free-glm-5.3-flash", "GLM 5.3 Flash · 1M ctx · 4M tok/day · 60 req/day", "4M tokens / 60 requests a day" },
+        { "free-gemini-4-hydrogen", "Gemini 4 Hydrogen · 1.05M ctx · 4M tok/day · 25 req/day", "4M tokens / 25 requests a day" },
+        { "free-minimax-m4", "MiniMax M4 · 1M ctx · 4M tok/day · 40 req/day", "4M tokens / 40 requests a day" },
+        { "free-gemini-4-neon", "Gemini 4 Neon · 1.05M ctx · 4M tok/day · 20 req/day", "4M tokens / 20 requests a day" },
+    };
+
+    /** Freepi free-model catalog (freepi.ai CLI /model list + docs). */
+    static final String[][] FREEPI_FREE_MODELS = {
+        { "deepseek-v4.1-flash", "DeepSeek V4.1 Flash · default · fast", "daily free credits (~12k), resets 8 PM" },
+        { "deepseek-v4.1-flash-600tps", "DeepSeek V4.1 Flash 600tps · fastest", "daily free credits, 600 tok/s" },
+        { "deepseek-v4-pro", "DeepSeek V4 Pro · strongest free coder", "daily free credits, slower lane" },
+        { "glm-5.3-flash", "GLM 5.3 Flash · strong all-rounder", "daily free credits" },
+        { "gemini-4-carbon", "Gemini 4 Carbon", "daily free credits" },
+        { "gemini-4-hydrogen", "Gemini 4 Hydrogen · top reasoning", "daily free credits" },
+        { "particle-1", "Particle-1 · Freepi house model", "daily free credits" },
+        { "amazon-ergo", "Amazon Ergo", "daily free credits" },
+    };
 
     private static final String PREFS = "horizons_ai";
     private static final String KEY_MODE = "mode";
@@ -212,7 +242,13 @@ final class HorizonsAi {
         rowIn.setGravity(Gravity.BOTTOM);
         rowIn.addView(iconButton("+", v -> showAttachMenu()), dp(2));
         modelPill = smallButton(providerLabel(), Workspace.COLOR_FIELD);
-        modelPill.setOnClickListener(v -> cycleProvider());
+        // Tap opens the real model picker (strongest free models first);
+        // long-press still cycles providers quickly.
+        modelPill.setOnClickListener(v -> showModelPicker());
+        modelPill.setOnLongClickListener(v -> {
+            cycleProvider();
+            return true;
+        });
         LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(-2, dp(34));
         pillLp.leftMargin = dp(4);
         rowIn.addView(modelPill, pillLp);
@@ -408,6 +444,7 @@ final class HorizonsAi {
         card.setPadding(dp(8), dp(6), dp(8), dp(6));
         card.setBackground(box(Workspace.COLOR_PANEL, 14, true));
         addItem(menu, card, "Attach current file to next message", () -> attachCurrentFile());
+        addItem(menu, card, "Account & tokens (sign in / keys)", () -> showAccountLogin());
         addItem(menu, card, "Skills…", () -> showSkillsManager());
         addItem(menu, card, "Clear conversation", () -> {
             history.clear();
@@ -476,6 +513,156 @@ final class HorizonsAi {
         bubble("system", providerLabel() + (tools
                 ? " — agent harness active (tools + skills)."
                 : " — single-shot replies (no tool loop on this provider)."));
+    }
+
+    // ---------------------------------------------------------------- model selector
+    /**
+     * Real model picker (dropdown): provider-aware list with the strongest
+     * free models first, plus a custom-id row. Replaces pill cycling.
+     */
+    private static void showModelPicker() {
+        final Dialog menu = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(8), dp(6), dp(8), dp(6));
+        card.setBackground(box(Workspace.COLOR_PANEL, 14, true));
+
+        TextView head = text(providerLabel() + " — choose a model", 14, Workspace.COLOR_TEXT);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setPadding(dp(12), dp(8), dp(12), dp(4));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        String current = modelField.getText().toString().trim();
+        String[][] catalog = provider.equals("tokenator")
+                ? TOKENATOR_FREE_MODELS
+                : provider.equals("freepi") ? FREEPI_FREE_MODELS : null;
+        if (catalog != null) {
+            for (final String[] m : catalog) {
+                final String id = m[0];
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(dp(12), dp(8), dp(12), dp(8));
+                boolean active = id.equals(current) || (current.isEmpty() && id.equals(modelFor(provider)));
+                row.setBackground(box(active ? Workspace.COLOR_FIELD : Workspace.COLOR_PANEL, 8, active));
+                TextView name = text(m[1], 13, active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+                name.setTypeface(Typeface.DEFAULT_BOLD, active ? Typeface.BOLD : Typeface.NORMAL);
+                row.addView(name, new LinearLayout.LayoutParams(-1, -2));
+                TextView note = text(m[2], 10, Workspace.COLOR_MUTED);
+                LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(-1, -2);
+                nLp.topMargin = dp(2);
+                row.addView(note, nLp);
+                row.setOnClickListener(v -> {
+                    modelField.setText(id);
+                    prefs().edit().putString("model_" + provider, id).apply();
+                    menu.dismiss();
+                    bubble("system", "Model set: " + id + "\n" + m[2]);
+                });
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-1, -2);
+                rLp.topMargin = dp(4);
+                card.addView(row, rLp);
+            }
+        } else {
+            // Generic providers: the editable field stays the source, but
+            // offer the default plus a few common ids as quick picks.
+            String[][] quick = provider.equals("deepseek")
+                    ? new String[][]{{"deepseek-chat", "balanced default", "general coding"}, {"deepseek-reasoner", "stronger reasoning", "slower, deeper answers"}}
+                    : provider.equals("glm")
+                        ? new String[][]{{"glm-4.7-flash", "fast default", "general coding"}, {"glm-4.7", "stronger", "heavier tasks"}}
+                        : provider.equals("gemini")
+                            ? new String[][]{{"gemini-2.0-flash", "fast default", "general coding"}}
+                            : new String[][]{{modelFor(provider), "default", "provider default"}};
+            for (final String[] m : quick) {
+                final String id = m[0];
+                TextView row = text(id + "  ·  " + m[1], 13, Workspace.COLOR_TEXT);
+                row.setPadding(dp(12), dp(10), dp(12), dp(10));
+                row.setOnClickListener(v -> {
+                    modelField.setText(id);
+                    prefs().edit().putString("model_" + provider, id).apply();
+                    menu.dismiss();
+                });
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-1, -2);
+                rLp.topMargin = dp(2);
+                card.addView(row, rLp);
+            }
+            TextView custom = text("Type any model id in Settings ⚙", 10, Workspace.COLOR_MUTED);
+            custom.setPadding(dp(12), dp(8), dp(12), dp(4));
+            card.addView(custom, new LinearLayout.LayoutParams(-1, -2));
+        }
+        menu.setContentView(card);
+        menu.setCanceledOnTouchOutside(true);
+        menu.show();
+        Window w = menu.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setDimAmount(0.35f);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+    }
+
+    // ---------------------------------------------------------------- account login
+    /** Provider account sign-in links (browser) + saved-token management. */
+    private static void showAccountLogin() {
+        final Dialog menu = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(8), dp(6), dp(8), dp(6));
+        card.setBackground(box(Workspace.COLOR_PANEL, 14, true));
+
+        TextView head = text("Account & tokens", 14, Workspace.COLOR_TEXT);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setPadding(dp(12), dp(8), dp(12), dp(4));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        addItem(menu, card, "Tokenator — sign in / get API key",
+                () -> openUrl("https://tokenator.cloud/account"));
+        addItem(menu, card, "Freepi — sign in (GitHub recommended)",
+                () -> openUrl("https://freepi.ai"));
+        addItem(menu, card, "Freepi — API dashboard",
+                () -> openUrl("https://freepi.ai/dashboard/api"));
+        addItem(menu, card, "OpenRouter — keys",
+                () -> openUrl("https://openrouter.ai/keys"));
+        addItem(menu, card, "Paste key from clipboard",
+                () -> pasteKeyFromClipboard());
+        TextView note = text("Keys are stored only on this device "
+                + "(horizons_ai preferences) and sent solely to the chosen "
+                + "provider's endpoint.", 10, Workspace.COLOR_MUTED);
+        LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(-1, -2);
+        nLp.topMargin = dp(6);
+        note.setPadding(dp(12), 0, dp(12), dp(8));
+        card.addView(note, nLp);
+        menu.setContentView(card);
+        menu.setCanceledOnTouchOutside(true);
+        menu.show();
+        Window w = menu.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setDimAmount(0.35f);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+    }
+
+    private static void openUrl(String url) {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            bubble("system", "No browser available:\n" + url);
+        }
+    }
+
+    private static void pasteKeyFromClipboard() {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    activity.getSystemService(Activity.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return;
+            String clip = cm.getPrimaryClip().getItemAt(0).getText().toString().trim();
+            if (clip.isEmpty()) return;
+            keyField.setText(clip);
+            prefs().edit().putString("key_" + provider, clip).apply();
+            bubble("system", "Key pasted for " + providerLabel() + " ("
+                    + clip.length() + " chars).");
+        } catch (Exception e) {
+            bubble("system", "Clipboard unavailable.");
+        }
     }
 
     private static void refreshProviderUi() {
@@ -793,6 +980,11 @@ final class HorizonsAi {
             case "glm": return "https://api.z.ai/api/paas/v4/chat/completions";
             case "openrouter": return "https://openrouter.ai/api/v1/chat/completions";
             case "ollama": return "http://localhost:11434/v1/chat/completions";
+            // Tokenator (docs: tokenator.cloud/en/docs): OpenAI-compatible
+            // entry point; free models don't spend the paid bundle.
+            case "tokenator": return "https://api.tokenator.cloud/v1/chat/completions";
+            // Freepi (docs: freepi.ai/docs/api): ad-supported free inference.
+            case "freepi": return "https://inference.freepi.ai/v1/chat/completions";
             default: return customUrl; // custom provider: user supplies full endpoint
         }
     }

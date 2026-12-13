@@ -226,9 +226,11 @@ public class GameActivity extends SDLActivity {
         }
 
         if (android.os.Build.VERSION.SDK_INT >= 28) {
+            // Draw edge-to-edge under the notch/cutout (user request: the
+            // app ignores the cutout instead of letterboxing it away).
             WindowManager.LayoutParams attr = getWindow().getAttributes();
-            attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
-            shortEdgesMode = false;
+            attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            shortEdgesMode = true;
         }
 
         if (delayedUri != null) {
@@ -908,12 +910,11 @@ public class GameActivity extends SDLActivity {
     public void setImmersiveMode(boolean enable) {
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attr = getWindow().getAttributes();
-
-            if (enable) {
-                attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            } else {
-                attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
-            }
+            // Always under the cutout; the immersive toggle only swaps the
+            // SHORT_EDGES / ALWAYS variants (no NEVER letterboxing).
+            attr.layoutInDisplayCutoutMode = enable
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
 
         shortEdgesMode = enable;

@@ -126,20 +126,53 @@ public final class Workspace {
             COLOR_DANGER = 0xFFB3263C;
             COLOR_ACCENT_TEXT = 0xFFFFFFFF;
         } else {
-            COLOR_OUTER = 0xFF0D0F16;
-            COLOR_PANEL = 0xFF151822;
-            COLOR_FIELD = 0xFF1B1F2B;
-            COLOR_BORDER = 0xFF272C3B;
+            // OLED smooth full black (user request): true-black surfaces,
+            // near-black fields, hairline borders, gold HUD accents.
+            COLOR_OUTER = 0xFF000000;
+            COLOR_PANEL = 0xFF000000;
+            COLOR_FIELD = 0xFF050507;
+            COLOR_BORDER = 0xFF15181E;
             COLOR_TEXT = 0xFFE6E8EE;
             COLOR_MUTED = 0xFF8A8FA3;
             COLOR_LUA = 0xFF7AA2F7;
             COLOR_IMAGE = 0xFF5EEAD4;
             COLOR_OTHER = 0xFF9CA3AF;
             COLOR_DANGER = 0xFFFF7B8A;
-            COLOR_ACCENT_TEXT = 0xFF0D0F16;
+            COLOR_ACCENT_TEXT = 0xFF000000;
         }
         COLOR_FOLDER = activeAccent.color(lightThemeActive);
+        refreshSheetPalette();
         CodeEditor.configureSyntaxTheme(lightThemeActive);
+    }
+
+    // ---- Sheet palette (Picsart 864x1152): OLED-black variants with the
+    // gold HUD accent. Single source of truth for all smooth surfaces.
+    static int SHEET_PANEL_TOP = 0xFF000000;
+    static int SHEET_PANEL_BOTTOM = 0xFF000000;
+    static int SHEET_BORDER = 0xFF141414;
+    static int SHEET_CONTROL_TOP = 0xFF101012;
+    static int SHEET_CONTROL_BOTTOM = 0xFF060608;
+    static int SHEET_GOLD = 0xFFF5A623;
+
+    /** Refreshes the sheet palette after a theme change. */
+    private static void refreshSheetPalette() {
+        if (lightThemeActive) {
+            SHEET_PANEL_TOP = 0xFFF6F2E8;
+            SHEET_PANEL_BOTTOM = 0xFFEDE7D8;
+            SHEET_BORDER = 0xFFC9BFAC;
+            SHEET_CONTROL_TOP = 0xFFF3EEE2;
+            SHEET_CONTROL_BOTTOM = 0xFFE7E0D0;
+            SHEET_GOLD = 0xFFB4761A;
+        } else {
+            // OLED smooth full black: true black surfaces, near-black raised
+            // controls, hairline rim, gold highlights (user request).
+            SHEET_PANEL_TOP = 0xFF000000;
+            SHEET_PANEL_BOTTOM = 0xFF000000;
+            SHEET_BORDER = 0xFF141414;
+            SHEET_CONTROL_TOP = 0xFF101012;
+            SHEET_CONTROL_BOTTOM = 0xFF060608;
+            SHEET_GOLD = 0xFFF5A623;
+        }
     }
 
     private static boolean resolveLightTheme(String selected, Context context) {
@@ -204,6 +237,7 @@ public final class Workspace {
     private WorkspaceIconView headerPlayIcon;
     private WorkspaceIconView panelPlayIcon;
     private LinearLayout headerPlayButton;
+    private LinearLayout headerSaveButton;
     private LinearLayout panelPlayButton;
     private TextView projectTitle;
     private WorkspaceIconView saveIcon;
@@ -430,7 +464,9 @@ public final class Workspace {
 
         panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
-        bindAppearance(() -> panel.setBackground(box(COLOR_PANEL, 0, false)));
+        // OLED sheet panel: true black + sheen + hairline border (no lines).
+        bindAppearance(() -> panel.setBackground(
+            HorizonsKit.smoothPanel(SHEET_PANEL_TOP, SHEET_PANEL_BOTTOM, SHEET_BORDER)));
         panel.setPadding(dp(12), dp(12), dp(12), dp(12));
 
         panel.addView(buildHeader(), new LinearLayout.LayoutParams(
@@ -483,7 +519,8 @@ public final class Workspace {
         headerPlayIcon = appearanceIcon(WorkspaceIconView.PLAY, () -> COLOR_TEXT);
         headerPlayButton = new LinearLayout(activity);
         headerPlayButton.setGravity(Gravity.CENTER);
-        bindAppearance(() -> headerPlayButton.setBackground(box(COLOR_FIELD, 10, false)));
+        bindAppearance(() -> headerPlayButton.setBackground(
+            HorizonsKit.smoothControl(SHEET_GOLD, 0xFF9A6B24, SHEET_GOLD, 9)));
         headerPlayButton.addView(headerPlayIcon,
             new LinearLayout.LayoutParams(dp(20), dp(20)));
         bindLanguage(() -> setButtonHint(headerPlayButton, activity.getString(R.string.cl_run_project)));
@@ -491,13 +528,16 @@ public final class Workspace {
 
         placeholder = buildPlaceholder();
 
+        // SAVE no canto superior ao lado do RUN (requisito do usuario).
         saveIcon = appearanceIcon(WorkspaceIconView.SAVE, () -> COLOR_TEXT);
-        LinearLayout saveButton = new LinearLayout(activity);
-        saveButton.setGravity(Gravity.CENTER);
-        bindAppearance(() -> saveButton.setBackground(box(COLOR_FIELD, 22, false)));
-        saveButton.addView(saveIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        bindLanguage(() -> setButtonHint(saveButton, activity.getString(R.string.cl_save_codelove)));
-        saveButton.setOnClickListener(v -> saveCurrentFile());
+        headerSaveButton = new LinearLayout(activity);
+        headerSaveButton.setGravity(Gravity.CENTER);
+        bindAppearance(() -> headerSaveButton.setBackground(
+            HorizonsKit.smoothControl(SHEET_CONTROL_TOP, SHEET_CONTROL_BOTTOM,
+                SHEET_BORDER, 9)));
+        headerSaveButton.addView(saveIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindLanguage(() -> setButtonHint(headerSaveButton, activity.getString(R.string.cl_save_codelove)));
+        headerSaveButton.setOnClickListener(v -> saveCurrentFile());
 
         editor = new CodeEditor(activity, ui, new CodeEditor.Listener() {
             @Override
@@ -533,8 +573,9 @@ public final class Workspace {
                 saveState();
             }
         });
-        editor.addHeaderControl(headerPlayButton, 42, 8);
-        editor.addFooterControl(saveButton, CONTROL_BUTTON_DP, 0);
+        // Save beside Run in the top corner: SAVE first, then RUN.
+        editor.addHeaderControl(headerSaveButton, CONTROL_BUTTON_DP, 0);
+        editor.addHeaderControl(headerPlayButton, CONTROL_BUTTON_DP, 8);
         editorView = editor.getView();
         editorView.setVisibility(View.GONE);
 
@@ -653,7 +694,8 @@ public final class Workspace {
         settingsLp.leftMargin = dp(5);
         header.addView(settingsButton, settingsLp);
 
-        // Horizons AI assistant (BYOK)
+        // Horizons AI assistant (BYOK) — one button opens the tools dropdown:
+        // Chat, Terminal agent, Assets studio, Dialogue editor, Guide.
         LinearLayout aiButton = new LinearLayout(activity);
         aiButton.setGravity(Gravity.CENTER);
         bindAppearance(() -> aiButton.setBackground(box(COLOR_FIELD, 10, false)));
@@ -666,12 +708,170 @@ public final class Workspace {
         bindLanguage(() -> setButtonHint(aiButton, "AI assistant"));
         aiButton.setClickable(true);
         aiButton.setFocusable(true);
-        aiButton.setOnClickListener(v -> showHorizonsAi());
+        aiButton.setOnClickListener(v -> showToolsMenu());
         LinearLayout.LayoutParams aiLp = new LinearLayout.LayoutParams(dp(40), dp(40));
         aiLp.leftMargin = dp(5);
         header.addView(aiButton, aiLp);
 
         return header;
+    }
+
+    /** Dropdown with the AI/creative tools — kept in one menu to avoid clutter. */
+    private void showToolsMenu() {
+        if (activity.isFinishing()) return;
+        final android.app.Dialog menu = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(8), dp(6), dp(8), dp(6));
+        card.setBackground(box(COLOR_PANEL, 14, true));
+
+        addToolItem(menu, card, "AI chat agent", "Talk/Build over the project · providers & models",
+            () -> showHorizonsAi());
+        addToolItem(menu, card, "Terminal agent", "CLI-style agent · /model /usage /key · full terminal",
+            () -> showTerminalAgent());
+        addToolItem(menu, card, "Assets studio", "Browser · sprite editor · animation frames",
+            () -> showAssetsStudio());
+        addToolItem(menu, card, "Dialogue editor", "Twine-style passages · exports data/dialogue.lua",
+            () -> showDialogueEditor());
+        addToolItem(menu, card, "Guide", "How everything works · free-tier limits",
+            () -> HorizonsGuide.show(activity));
+
+        menu.setContentView(card);
+        menu.setCanceledOnTouchOutside(true);
+        menu.show();
+        Window w = menu.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            w.setDimAmount(0.35f);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+    }
+
+    private void addToolItem(final android.app.Dialog menu, LinearLayout card,
+                             String title, String subtitle, Runnable action) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(14), dp(8), dp(14), dp(8));
+        row.setBackground(box(COLOR_FIELD, 8, false));
+        TextView name = new TextView(activity);
+        name.setText(title);
+        name.setTextSize(14);
+        name.setTextColor(COLOR_TEXT);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        TextView sub = new TextView(activity);
+        sub.setText(subtitle);
+        sub.setTextSize(10);
+        sub.setTextColor(COLOR_MUTED);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-1, -2);
+        sLp.topMargin = dp(2);
+        row.addView(sub, sLp);
+        row.setOnClickListener(v -> {
+            if (menu.isShowing()) menu.dismiss();
+            action.run();
+        });
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-1, -2);
+        rLp.topMargin = dp(4);
+        card.addView(row, rLp);
+    }
+
+    private void showTerminalAgent() {
+        HorizonsTerminal.Host host = new HorizonsTerminal.Host() {
+            @Override public File projectRoot() { return activeProject; }
+            @Override public DirectSafStorage storage() { return activeSafStorage; }
+            @Override public String projectTree() {
+                StringBuilder sb = new StringBuilder();
+                File root = activeProject;
+                if (root == null) return "(no project open)";
+                listRecursive(root, root, sb, 0);
+                return sb.toString();
+            }
+            @Override public String currentFilePath() {
+                File f = editor.isOpen() ? editor.getFile() : null;
+                return f != null ? f.getName() : "(none)";
+            }
+            @Override public String currentFileContent() {
+                try {
+                    File f = editor.isOpen() ? editor.getFile() : null;
+                    return f == null ? null : readFileForAi(f);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+            @Override public String readProjectFile(String relPath) {
+                File project = activeProject;
+                if (project == null || relPath == null || relPath.contains("..")) return null;
+                try {
+                    File f = resolveRelativeFile(project, relPath);
+                    return f == null ? null : readFileForAi(f);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+            @Override public void writeProjectFile(String relPath, String content) {
+                File project = activeProject;
+                if (project == null) return;
+                File file = createRelativeFile(project, relPath, content);
+                if (file != null) {
+                    activity.runOnUiThread(() -> {
+                        renderTree();
+                        openInEditor(file);
+                    });
+                }
+            }
+        };
+        HorizonsTerminal.show(activity, host);
+    }
+
+    private void showAssetsStudio() {
+        HorizonsAssets.Host host = new HorizonsAssets.Host() {
+            @Override public File projectRoot() { return activeProject; }
+            @Override public DirectSafStorage storage() { return activeSafStorage; }
+            @Override public void writeProjectFile(String relPath, String content) {
+                File project = activeProject;
+                if (project == null) return;
+                File file = createRelativeFile(project, relPath, content);
+                if (file != null) {
+                    activity.runOnUiThread(Workspace.this::renderTree);
+                }
+            }
+            @Override public String readProjectFile(String relPath) {
+                File project = activeProject;
+                if (project == null || relPath == null || relPath.contains("..")) return null;
+                try {
+                    File f = resolveRelativeFile(project, relPath);
+                    return f == null ? null : readFileForAi(f);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        };
+        HorizonsAssets.show(activity, host);
+    }
+
+    private void showDialogueEditor() {
+        HorizonsDialogue.Host host = new HorizonsDialogue.Host() {
+            @Override public File projectRoot() { return activeProject; }
+            @Override public void writeProjectFile(String relPath, String content) {
+                File project = activeProject;
+                if (project == null) return;
+                File file = createRelativeFile(project, relPath, content);
+                if (file != null) {
+                    activity.runOnUiThread(Workspace.this::renderTree);
+                }
+            }
+            @Override public String readProjectFile(String relPath) {
+                File project = activeProject;
+                if (project == null || relPath == null || relPath.contains("..")) return null;
+                try {
+                    File f = resolveRelativeFile(project, relPath);
+                    return f == null ? null : readFileForAi(f);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        };
+        HorizonsDialogue.show(activity, host);
     }
 
     /** Configuracoes nativas com a identidade visual do CodeLove. */
@@ -1364,29 +1564,13 @@ public final class Workspace {
     }
 
     private void applyAppearancePreference(String key, String selected) {
-        // The standalone editor can update its existing views and document in place.
-        // Preserve the active notice fallback.
-        if (projectNotice == null && editor != null) {
-            prefs.edit().putString(key, selected).apply();
-            configureTheme(activity);
-            refreshWorkspaceAppearance();
-            return;
-        }
-
-        // Nao recriar o editor caso alguma aba ainda tenha texto nao salvo.
-        if (editor != null && editor.hasUnsavedTabs()) {
-            toast(activity.getString(R.string.cl_save_tabs_theme));
-            return;
-        }
-        pendingThemeSession = new ThemeSession(
-            activeProject == null ? null : activeProject.getAbsolutePath(),
-            editor == null ? null : editor.captureThemeTabs(),
-            fileDrawerOpen);
+        // Theme and accent changes now ALWAYS apply in place: the sheet
+        // palette is a single source of truth and refreshWorkspaceAppearance
+        // re-sets every surface, so there is no stale-color risk anymore and
+        // no reason to block on unsaved tabs or recreate the Activity.
         prefs.edit().putString(key, selected).apply();
-        // Recria somente a Activity (a engine de jogo permanece isolada).
-        // Sem animacao de janela adicional durante a mudanca de aparencia.
-        if (activity.getWindow() != null) activity.getWindow().setWindowAnimations(0);
-        activity.recreate();
+        configureTheme(activity);
+        refreshWorkspaceAppearance();
     }
 
     private void showInitialOrientationChooser() {
@@ -2741,6 +2925,8 @@ public final class Workspace {
                                      int resultCode, Intent data) {
         // AI skill imports (zip / folder) are handled by the assistant itself.
         if (HorizonsAi.handleSkillImportResult(requestCode, resultCode, data)) return;
+        // Assets studio image import.
+        if (HorizonsAssets.handleActivityResult(requestCode, resultCode, data)) return;
         if (requestCode == REQUEST_IMPORT_LOVE_FILE || requestCode == REQUEST_IMPORT_LOVE_DESTINATION) {
             Workspace workspace = currentInstance;
             if (workspace != null && workspace.activity == activity && !workspace.disposed) {
@@ -3622,6 +3808,7 @@ public final class Workspace {
     }
 
     private void onFileSaved(File file) {
+        if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.CHECK);
         if (activeProject != null && isInside(file, activeProject)) {
             playing = false;
             if (activeSafStorage != null) {

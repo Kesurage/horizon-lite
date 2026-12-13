@@ -83,6 +83,8 @@ final class CodeEditor {
     private final LinearLayout header;
     private final View headerSpacer;
     private final TextView title;
+    /** Center telemetry (no brand name). */
+    private final TextView headerTelemetry;
     private final LinearLayout emptyState;
     private final View footerDivider;
     private final View headerDivider;
@@ -158,10 +160,12 @@ final class CodeEditor {
 
         view = new LinearLayout(activity);
         view.setOrientation(LinearLayout.VERTICAL);
-        // O editor acompanha os paineis: superficie retangular, sem moldura
-        // arredondada ou borda externa. O espacamento interno do conteudo permanece.
-        view.setBackground(box(Workspace.COLOR_PANEL, 0, false));
-        view.setPadding(dp(12), dp(12), dp(12), dp(12));
+        // OLED sheet panel: true black + top sheen + hairline border.
+        view.setBackground(HorizonsKit.smoothPanel(
+            Workspace.SHEET_PANEL_TOP, Workspace.SHEET_PANEL_BOTTOM,
+            Workspace.SHEET_BORDER));
+        // More editor space: tighter bezels than the old 12dp padding.
+        view.setPadding(dp(8), dp(8), dp(8), dp(8));
 
         // ---- cabecalho: nome do arquivo e controle de arquivos ----
         header = new LinearLayout(activity);
@@ -174,7 +178,9 @@ final class CodeEditor {
         filesMenuButton.setTextSize(24);
         filesMenuButton.setGravity(Gravity.CENTER);
         filesMenuButton.setContentDescription(activity.getString(R.string.cl_open_files));
-        filesMenuButton.setBackground(box(Workspace.COLOR_FIELD, 10, false));
+        filesMenuButton.setBackground(HorizonsKit.smoothControl(
+            Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
+            Workspace.SHEET_BORDER, 10));
         filesMenuButton.setVisibility(View.GONE);
         filesMenuButton.setOnClickListener(v -> listener.onFilesRequested());
         LinearLayout.LayoutParams menuLp = new LinearLayout.LayoutParams(dp(42), dp(40));
@@ -188,8 +194,20 @@ final class CodeEditor {
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // Telemetry center (no brand name): SYS: ONLINE // MARK-IV.
+        headerTelemetry = new TextView(activity);
+        headerTelemetry.setText("SYS: ONLINE // MARK-IV");
+        headerTelemetry.setTextColor(Workspace.COLOR_FOLDER);
+        headerTelemetry.setTextSize(8);
+        headerTelemetry.setLetterSpacing(0.22f);
+        headerTelemetry.setTypeface(Typeface.MONOSPACE);
+        headerTelemetry.setGravity(Gravity.CENTER);
+        header.addView(headerTelemetry, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // No vertical, o titulo tem largura natural e este espaco flexivel
         // ancora o Play no extremo direito sem deslocar o nome do arquivo.
+        // No vertical, este espaco flexivel ancora os controles de topo
+        // (SAVE / RUN) a direita, ao lado da telemetria central.
         headerSpacer = new View(activity);
         headerSpacer.setVisibility(View.GONE);
         header.addView(headerSpacer, new LinearLayout.LayoutParams(
@@ -224,9 +242,8 @@ final class CodeEditor {
         tabsRow.setGravity(Gravity.CENTER_VERTICAL);
         tabsScroller = new HorizontalScrollView(activity);
         tabsScroller.setHorizontalScrollBarEnabled(false);
-        // Faixa de abas integrada ao painel, sem o preto quase absoluto.
-        tabsScroller.setBackgroundColor(Workspace.isLightTheme()
-            ? Workspace.COLOR_FIELD : 0xFF1B1E2A);
+        // Faixa de abas integrada ao painel OLED, sem o preto quase absoluto.
+        tabsScroller.setBackgroundColor(Workspace.SHEET_CONTROL_BOTTOM);
         tabsScroller.addView(tabsRow, new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         tabsScroller.setVisibility(View.GONE);
@@ -338,16 +355,24 @@ final class CodeEditor {
     }
 
     void applyAppearance() {
-        view.setBackground(box(Workspace.COLOR_PANEL, 0, false));
+        // Full refresh: every sheet color is re-set from the constants here,
+        // so a theme change can never leave a stale color behind.
+        view.setBackground(HorizonsKit.smoothPanel(
+            Workspace.SHEET_PANEL_TOP, Workspace.SHEET_PANEL_BOTTOM,
+            Workspace.SHEET_BORDER));
         filesMenuButton.setTextColor(Workspace.COLOR_TEXT);
-        filesMenuButton.setBackground(box(Workspace.COLOR_FIELD, 10, false));
+        filesMenuButton.setBackground(HorizonsKit.smoothControl(
+            Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
+            Workspace.SHEET_BORDER, 10));
         title.setTextColor(Workspace.COLOR_TEXT);
+        headerTelemetry.setTextColor(Workspace.COLOR_FOLDER);
         closeButton.setTextColor(Workspace.COLOR_TEXT);
-        closeButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
-        tabsScroller.setBackgroundColor(Workspace.isLightTheme()
-            ? Workspace.COLOR_FIELD : 0xFF1B1E2A);
-        headerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
-        footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
+        closeButton.setBackground(HorizonsKit.smoothControl(
+            Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
+            Workspace.SHEET_BORDER, 12));
+        tabsScroller.setBackgroundColor(Workspace.SHEET_CONTROL_BOTTOM);
+        headerDivider.setBackgroundColor(Workspace.SHEET_BORDER);
+        footerDivider.setBackgroundColor(Workspace.SHEET_BORDER);
         emptyTitle.setTextColor(Workspace.COLOR_TEXT);
         emptyHint.setTextColor(Workspace.COLOR_MUTED);
         applySoraAppearance();
@@ -451,7 +476,7 @@ final class CodeEditor {
         soraInput.setVisibility(noFile ? View.GONE : View.VISIBLE);
         footerDivider.setVisibility(noFile ? View.GONE : View.VISIBLE);
         footer.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        if (noFile) title.setText("CodeLove");
+        if (noFile) title.setText("");
     }
 
     private void snapshotActiveTab() {
@@ -529,8 +554,11 @@ final class CodeEditor {
             cell.setGravity(Gravity.CENTER_VERTICAL);
             cell.setOrientation(LinearLayout.HORIZONTAL);
             cell.setPadding(dp(9), 0, dp(7), 0);
-            cell.setBackground(box(active ? Workspace.COLOR_FIELD : Workspace.COLOR_PANEL,
-                8, active));
+            // Sheet-style tab plates: active tab gets a gold rim, inactive
+            // tabs stay quiet dark. No lines, no decals.
+            cell.setBackground(HorizonsKit.smoothControl(
+                Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
+                active ? Workspace.SHEET_GOLD : Workspace.SHEET_BORDER, 8));
 
             // Icone da linguagem antes do nome, independente da pasta aberta.
             LanguageTabIcon icon = new LanguageTabIcon(activity, tab.file.getName());
