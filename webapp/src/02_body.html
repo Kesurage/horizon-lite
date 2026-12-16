@@ -1,0 +1,175 @@
+<body>
+<div id="splash"><div class="lg">horizons<span style="color:var(--accent2)">-lite</span></div><div class="sub">booting Lua &amp; LÖVE studio…</div></div>
+
+<header id="topbar">
+  <button id="sidebarToggle" class="icon" title="Files">☰</button>
+  <span class="logo">horizons<span style="color:var(--accent2)">-lite</span> <small>Lua &amp; LÖVE studio</small></span>
+  <button id="newFileBtn" title="New file">＋ File</button>
+  <button id="newProjectBtn" title="New project from template">＋ Project</button>
+  <button id="saveBtn" title="Save (Ctrl+S)">💾 Save</button>
+  <span class="spacer"></span>
+  <button id="runBtn" title="Run (Ctrl+Enter)">▶ Run</button>
+  <button id="stopBtn" title="Stop">■ Stop</button>
+  <button id="aiBtn" title="AI assistant (Ctrl+I)">✦ AI</button>
+  <button id="guideBtn" title="Guide &amp; manual (F1)">📖 Guide</button>
+  <button id="settingsBtn" title="Settings">⚙</button>
+  <span id="netWrap" title="Network status"><span id="netDot"></span> <span id="netLabel">offline</span></span>
+</header>
+
+<div id="main">
+  <div id="tabsbar"><div id="tabs"></div><button class="small addtab" id="addTabBtn">＋</button></div>
+  <div id="workspace">
+    <aside id="sidebar">
+      <h4>Project files</h4>
+      <div class="row" style="padding:4px 8px;gap:4px"><button class="small" id="mkfileBtn">＋ file</button><button class="small" id="mkfolderBtn">＋ folder</button></div>
+      <div id="filetree"></div>
+      <h4>Assets</h4>
+      <div class="row" style="padding:4px 8px;gap:4px"><button class="small" id="assetAddBtn">＋ upload</button></div>
+      <div id="assetList" style="flex:0 1 auto;overflow:auto;padding:0 6px 8px;font-size:12.5px"></div>
+    </aside>
+    <div id="split"></div>
+    <div id="centercolumn">
+      <div id="editrow">
+        <div id="editorWrap">
+          <div class="ed-tools">
+            <span id="edPath" style="font-family:var(--font-mono);font-size:11.5px;color:var(--muted)">main.lua</span>
+            <span class="spacer"></span>
+            <button class="small" id="fmtBtn" title="Auto-indent (Tab on empty line)">↺ Re-indent</button>
+            <button class="small" id="searchBtn" title="Search (Ctrl+F)">⌕ Find</button>
+            <span id="cursorPos" style="font-size:11px;color:var(--muted)">Ln 1, Col 1</span>
+          </div>
+          <div id="editor">
+            <pre id="hlPre"><code id="hlCode"></code></pre>
+            <textarea id="srcArea" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+          </div>
+          <div id="symkeys"></div>
+        </div>
+        <div id="previewPane">
+          <div id="previewHeader">
+            <span class="t">Preview</span>
+            <span class="spacer"></span>
+            <button class="small" id="pauseBtn" title="Pause/unpause preview">⏸</button>
+            <button class="small" id="restartBtn" title="Restart current game">↻</button>
+            <button class="small" id="fullscreenBtn" title="Fullscreen preview">⛶</button>
+          </div>
+          <canvas id="game" width="800" height="600" tabindex="0"></canvas>
+          <div id="previewEmpty"><div class="big">▶</div><div>Press <b>Run</b> to start your game.<br>Canvas renders a real LÖVE-style loop<br>via the Fengari Lua runtime.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dock">
+    <div id="dockbar">
+      <button class="dbtn active" data-panel="console">Console</button>
+      <button class="dbtn" data-panel="debug">Debug <span id="errBadge" class="badge" style="display:none">0</span></button>
+      <button class="dbtn" data-panel="inspect">Inspect</button>
+      <span class="spacer"></span>
+      <button class="small" id="clearLogBtn">clear</button>
+      <span class="small" id="dockHint" style="color:var(--muted);font-size:11px;padding-right:8px">drag edge to resize</span>
+    </div>
+    <div id="dockbody">
+      <div id="panel-console" class="dock-panel"></div>
+      <div id="panel-debug" class="dock-panel" style="display:none"><div id="debugGrid"></div><div id="debugExtra" style="padding:0 12px 12px;font-family:var(--font-mono);font-size:12px;color:var(--muted)"></div></div>
+      <div id="panel-inspect" class="dock-panel" style="display:none"><div id="inspectGrid"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- autocomplete popup lives inside editor -->
+<div id="acBox"></div>
+<div id="acDoc"></div>
+
+<!-- ====== Settings ====== -->
+<div class="modal" id="settingsModal">
+  <div class="mcard">
+    <div class="mhead"><h3>⚙ Settings</h3><button class="icon" data-close="settingsModal">✕</button></div>
+    <div class="mbody">
+      <div class="setgroup"><h4>Editor</h4>
+        <div class="setrow"><label>Font size</label><input type="range" id="setFontSize" min="11" max="22" value="14"><span class="val" id="fontSizeVal">14px</span></div>
+        <div class="setrow"><label>Tab width</label><input type="range" id="setTabWidth" min="2" max="8" value="4"><span class="val" id="tabWidthVal">4</span></div>
+        <div class="setrow"><label>Autocomplete</label><input type="checkbox" id="setAutocomplete" checked></div>
+        <div class="setrow"><label>Auto-pair brackets</label><input type="checkbox" id="setAutopair" checked></div>
+        <div class="setrow"><label>Symbols row on mobile</label><input type="checkbox" id="setSymkeys" checked></div>
+      </div>
+      <div class="setgroup"><h4>Appearance</h4>
+        <div class="setrow"><label>Theme</label><select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+      </div>
+      <div class="setgroup"><h4>Preview / runtime</h4>
+        <div class="setrow"><label>Target FPS</label><input type="number" id="setFPS" min="10" max="144" value="60" style="width:80px"></div>
+        <div class="setrow"><label>Canvas resolution</label>
+          <select id="setCanvas"><option value="800x600">800 × 600</option><option value="1280x720">1280 × 720</option><option value="720x1280">720 × 1280 (portrait)</option><option value="390x844">390 × 844 (phone)</option><option value="1280x800">1280 × 800</option></select></div>
+        <div class="setrow"><label>Print to console</label><input type="checkbox" id="setPrint" checked><span class="val">love.graphics.print output goes to the console</span></div>
+      </div>
+      <div class="setgroup"><h4>AI (BYOK)</h4>
+        <div class="setrow"><label>Default provider</label><select id="setAIProvider"></select></div>
+        <div class="setrow"><label>Default mode</label><select id="setAIMode"><option value="talk">Talk</option><option value="build">Build</option></select></div>
+        <div class="setrow"><label>Full access (lethal)</label><input type="checkbox" id="setAILethal"> <span class="val">allow the agent to edit files &amp; run code without asking</span></div>
+        <div class="setrow"><label>Agent model (Build)</label><input type="text" id="setAIBuildModel" placeholder="e.g. gemini-2.0-flash" style="flex:1;min-width:180px"></div>
+        <div class="setrow"><button class="small" id="openAIKeysBtn">Manage API keys →</button><span class="val" id="keyCountLabel">0 keys stored</span></div>
+      </div>
+      <div class="setgroup"><h4>Storage</h4>
+        <div class="setrow"><label>Project autosave</label><input type="checkbox" id="setAutosave" checked></div>
+        <div class="setrow"><button class="small" id="exportProjectBtn">⤓ Export project (.zip/.love data)</button><button class="small" id="importProjectBtn">⤒ Import</button></div>
+        <div class="setrow"><button class="small danger" id="wipeBtn" style="border-color:var(--danger);color:var(--danger)">Wipe all local data</button></div>
+      </div>
+    </div>
+    <div class="mfoot"><button class="primary" data-close="settingsModal">Done</button></div>
+  </div>
+</div>
+
+<!-- ====== Guide ====== -->
+<div class="modal" id="guideModal">
+  <div class="mcard">
+    <div class="mhead"><h3>📖 Guide — LÖVE for absolute beginners</h3><button class="icon" data-close="guideModal">✕</button></div>
+    <div class="mbody" id="guideBody"></div>
+    <div class="mfoot"><button class="primary" data-close="guideModal">Close</button></div>
+  </div>
+</div>
+
+<!-- ====== AI assistant ====== -->
+<div class="modal" id="aiModal">
+  <div class="mcard">
+    <div class="mhead">
+      <span id="aiModeBadge" style="font-size:11px;padding:2px 10px;border-radius:20px;background:var(--accent);color:#fff;font-weight:600">TALK</span>
+      <h3>✦ AI assistant <small style="color:var(--muted);font-size:11px" id="aiProviderLabel">no provider</small></h3>
+      <span class="spacer"></span>
+      <button class="small" id="aiModeSwitch" title="Switch Talk / Build">⇄ switch mode</button>
+      <button class="icon" data-close="aiModal">✕</button>
+    </div>
+    <div id="aiLayout">
+      <div id="aiChatWrap">
+        <div id="aiMsgs"></div>
+        <div id="aiInputRow">
+          <input id="aiInput" placeholder="Ask about LÖVE, or in Build mode: describe what to build…">
+          <button id="aiSendBtn" class="primary">Send</button>
+          <button id="aiApplyBtn" class="small" title="Apply last proposed patch" style="display:none">⟲ Apply patch</button>
+        </div>
+      </div>
+      <div id="aiSide">
+        <div class="sec">Provider</div>
+        <select id="aiProvider" style="width:100%"></select>
+        <div class="sec">Model</div>
+        <select id="aiModel" style="width:100%"></select>
+        <input type="text" id="aiModelCustom" placeholder="custom model id" style="width:100%;display:none">
+        <div class="sec">Key</div>
+        <input type="password" id="aiKey" placeholder="API key (stored locally only)" style="width:100%">
+        <button class="small" id="aiKeySave" style="width:100%">Save key locally</button>
+        <div class="sec">Status</div>
+        <div id="aiStatus">Pick a provider and paste its API key.</div>
+        <div class="sec">Permissions</div>
+        <div class="setrow" style="margin:0"><label style="min-width:0">Full access</label><input type="checkbox" id="aiLethal"></div>
+        <div style="font-size:11px;color:var(--muted);line-height:1.45">Full access lets Build mode write files, delete files, and run the game without confirmation. Keys never leave this device except to the chosen provider's API.</div>
+        <div class="sec">History</div>
+        <button class="small" id="aiClearBtn" style="width:100%">Clear chat</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="hiddenFileInput" style="display:none">
+<div id="toast"></div>
+
+<!--FENGARI_INLINE-->
+
+<script>

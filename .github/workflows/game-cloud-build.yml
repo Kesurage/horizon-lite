@@ -1,0 +1,82 @@
+name: game-cloud-build
+
+# OPTIONAL cloud path for repo-hosted .love files (manual dispatch only).
+# PC and Linux exports now happen fully offline on the phone — the official
+# LÖVE 11.5 runtimes are bundled in the app and games are fused on device
+# (see tools/bundle_desktop_runtimes.py). This workflow stays as a redundant
+# cloud fallback and for repo-hosted games:
+#   - PC: love-11.5-win64.zip + fused game.exe (LÖVE --fused flag)
+#   - Linux: love-11.5-x86_64.AppImage wrapper script
+#   - Web: love.js 11.4.1 compatibility runtime (offline, no build needed —
+#     the app can bundle it directly; this path is for CI-built variants)
+on:
+  workflow_dispatch:
+    inputs:
+      game_file:
+        description: 'URL or repo path of the .love bundle (e.g. games/mygame.love)'
+        type: string
+        required: false
+        default: 'games/game.love'
+      game_name:
+        description: 'Game name (used in exe/zip names)'
+        type: string
+        required: false
+        default: 'game'
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch game bundle
+        run: |
+          set -e
+          mkdir -p build/game
+          if [[ "${{ inputs.game_file }}" == http* ]]; then
+            curl -fSL -o build/game/game.love "${{ inputs.game_file }}"
+          else
+            cp "${{ inputs.game_file }}" build/game/game.love
+          fi
+          unzip -l build/game/game.love | head -5
+
+      - name: PC (Windows) build
+        run: |
+          set -e
+          curl -fSL -o love-win64.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-win64.zip
+          mkdir -p build/win64 && cd build/win64
+          unzip -q ../love-win64.zip
+          # Fuse: rename love.exe → <game>.exe and drop game.love beside it —
+          # LÖVE picks the .love next to the exe automatically on Windows.
+          cp game.love "$(ls -d love-11.5.2-win64 2>/dev/null || ls -d love-*/win64 2>/dev/null || ls -d love-*)"
+          cd - >/dev/null
+
+      - name: Linux build
+        run: |
+          set -e
+          curl -fSL -o build/love.AppImage https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage
+          chmod +x build/love.AppImage
+
+      - name: Package artifacts
+        run: |
+          set -e
+          NAME="${{ inputs.game_name }}"
+          cd build
+          # PC zip: the win64 LÖVE tree + fused game
+          zip -q -r "${NAME}-pc-windows.zip" win64
+          # Linux: AppImage + game.love with a run.sh
+          printf '#!/bin/sh\nDIR=$(dirname "$0")\nexec "$DIR/love.AppImage" "$DIR/game.love"\n' > run.sh
+          chmod +x run.sh
+          zip -q "${NAME}-linux.zip" love.AppImage game.love run.sh
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.game_name }}-desktop
+          path: |
+            build/*-pc-windows.zip
+            build/*-linux.zip
+          retention-days: 30

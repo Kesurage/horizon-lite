@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep the existing five raster densities on Android versions before 26. -->
+    <item name="game_launcher" type="drawable">@drawable/love</item>
+    <color name="game_launcher_background">#20242C</color>
+</resources>

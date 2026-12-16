@@ -1,0 +1,8 @@
+node_modules/
+*.tmp
+.DS_Store
+__pycache__/
+
+# Bundled LÖVE 11.5 desktop runtimes (CI fetches via tools/bundle_desktop_runtimes.py;
+# never commit 16MB of binaries — the workflow regenerates them every build)
+app/src/normal/assets/desktop-runtimes/

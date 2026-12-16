@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>horizons-lite Engine Manual</title>
+<style>
+@page { size: 720px 1020px; margin: 0; }
+:root{
+  --bg:#0d1117; --panel:#161b27; --text:#e8e6e3; --muted:#9aa3b2;
+  --accent:#7aa2f7; --accent2:#9ece6a; --border:#2a3040;
+}
+html, body { margin:0; padding:0; width:720px; background:var(--bg); color:var(--text);
+  font-family:'Inter', sans-serif; }
+body { line-height:1.6; font-size:15px; }
+@media screen { html { height:auto; display:flex; justify-content:center; background:#222; } body { margin:20px auto; } }
+
+.cover { width:720px; height:1020px; box-sizing:border-box; break-after:page; overflow:hidden;
+  display:flex; flex-direction:column; justify-content:center; padding:60px 64px; position:relative; }
+.cover .orb { position:absolute; border-radius:50%; background:radial-gradient(circle at 30% 30%, rgba(122,162,247,.25), transparent 65%); }
+.cover .o1 { width:340px; height:340px; top:-90px; right:-70px; }
+.cover .o2 { width:220px; height:220px; bottom:60px; left:-80px; background:radial-gradient(circle at 60% 40%, rgba(158,206,106,.18), transparent 65%); }
+.cover .tag { font-size:12px; letter-spacing:.35em; color:var(--accent); font-weight:700; text-transform:uppercase; margin-bottom:18px; }
+.cover h1 { font-size:64px; line-height:1.02; margin:0 0 10px 0; font-weight:900; letter-spacing:-1px; }
+.cover h1 .lite { color:var(--accent); }
+.cover .sub { font-size:19px; color:var(--muted); max-width:46ch; margin-bottom:38px; }
+.cover .meta { position:absolute; bottom:64px; left:64px; right:64px; display:flex; justify-content:space-between; color:var(--muted); font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
+.cover .chips { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:8px; }
+.cover .chip { border:1px solid var(--border); color:var(--accent2); border-radius:20px; padding:5px 14px; font-size:12px; background:rgba(158,206,106,.07); }
+
+.main-content { padding:56px 64px 40px 64px; }
+.chapter-header { break-after:avoid; break-inside:avoid; margin-top:28px; }
+.chapter-header:first-child { margin-top:0; }
+.sec-tag { font-size:11px; letter-spacing:.28em; color:var(--accent); text-transform:uppercase; font-weight:700; }
+.sec-title { font-size:27px; font-weight:900; margin:6px 0 4px; letter-spacing:-.3px; }
+.divider { height:2px; width:64px; background:var(--accent); margin:10px 0 16px; border-radius:2px; }
+p { margin:9px 0; color:var(--text); overflow-wrap:break-word; }
+p.lead { color:var(--muted); font-size:15.5px; }
+strong { color:#fff; }
+code { font-family:'Liberation Mono', 'DejaVu Sans Mono', monospace; background:var(--panel); border:1px solid var(--border); border-radius:5px; padding:1px 6px; font-size:12.5px; color:var(--accent2); }
+pre { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px 18px; overflow:auto; font-family:'Liberation Mono','DejaVu Sans Mono',monospace; font-size:12.5px; line-height:1.55; break-inside:avoid; margin:12px 0; }
+pre code { background:none; border:none; padding:0; color:#c9d4e5; }
+.k { color:#bb9af7; } .s { color:#9ece6a; } .c { color:#565f89; } .f { color:#7aa2f7; }
+table { width:100%; border-collapse:collapse; margin:12px 0; break-inside:avoid; font-size:13px; }
+th { text-align:left; color:var(--accent); border-bottom:1px solid var(--border); padding:7px 9px; font-size:12px; letter-spacing:.03em; }
+td { border-bottom:1px solid #20262f; padding:7px 9px; vertical-align:top; overflow-wrap:break-word; }
+td:first-child { white-space:nowrap; }
+.card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px 18px; margin-bottom:14px; break-inside:avoid; }
+.card .ct { font-weight:700; color:var(--accent); margin-bottom:6px; font-size:14.5px; }
+.card p { margin:4px 0; }
+.note { border-left:3px solid var(--accent2); background:rgba(158,206,106,.06); padding:10px 14px; border-radius:0 8px 8px 0; margin:12px 0; break-inside:avoid; font-size:13.5px; }
+.ending { width:720px; height:1020px; box-sizing:border-box; break-before:page; overflow:hidden; display:flex; flex-direction:column; justify-content:center; padding:60px 64px; position:relative; }
+.ending .big { font-size:40px; font-weight:900; line-height:1.1; }
+.ending .sub { color:var(--muted); margin-top:12px; max-width:44ch; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="orb o1"></div><div class="orb o2"></div>
+  <div class="tag">Engine Manual · v1.0</div>
+  <h1>horizons<span class="lite">-lite</span><br>Engine Manual</h1>
+  <div class="sub">The complete guide to LÖVE-style game development in a single file — for people who have never used LÖVE. Callbacks, drawing, files, audio, structure, debugging, and porting.</div>
+  <div class="chips">
+    <span class="chip">Lua 5.3</span><span class="chip">LÖVE 11.5 API</span><span class="chip">BYOK AI</span><span class="chip">Works offline</span>
+  </div>
+  <div class="meta"><span>horizons-lite studio</span><span>2026 edition</span></div>
+</div>
+
+<div class="main-content">
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 1</div>
+  <div class="sec-title">What LÖVE is (and what horizons-lite gives you)</div>
+  <div class="divider"></div>
+</div>
+<p class="lead">LÖVE (love2d.org) is a game framework, not an engine with an editor. You write plain Lua files; the framework calls your functions sixty times a second and draws whatever you asked for. There is no scene editor and no property panel — just code. That is exactly the philosophy CodeLove brought to Android and horizons-lite brings to any browser.</p>
+<p>A LÖVE "game" is a folder (or zip) containing at minimum a <code>main.lua</code> (the program), optionally a <code>conf.lua</code> (window settings), and any assets — images, sounds, fonts. Zipped, that folder becomes <code>mygame.love</code>, which runs on desktop LÖVE. In horizons-lite, the Project files panel <strong>is</strong> that folder; Run boots it in the preview; Export zips it into a real <code>.love</code>.</p>
+<p>The same game code you write here runs on desktop LÖVE 11.5 and in CodeLove's Android runtime, because the preview implements the core 2D API with the same names, arguments, and semantics. The differences that matter are listed in Chapter 11.</p>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 2</div>
+  <div class="sec-title">The game loop — the only theory you need</div>
+  <div class="divider"></div>
+</div>
+<p>Every LÖVE game runs this loop, managed by the engine — never by you:</p>
+<pre><code><span class="c">boot → conf.lua → love.load()  (once)</span>
+   ┌──────────────────────────────────────────┐
+   │  events (keys/mouse/touch) → callbacks   │
+   │  love.update(dt)                         │
+   │  love.draw()                             │
+   └──────────── repeat ~60× per second ──────┘</code></pre>
+<p><code>love.update(dt)</code> changes your game's <strong>state</strong> (positions, score, logic). <code>love.draw()</code> turns that state into <strong>pixels</strong>. Never draw in update, never compute in draw. And <code>dt</code> (delta time) is the fraction of seconds the previous frame took — <strong>always multiply movement by dt</strong>, so speed is "per second" and identical on a 60 Hz phone and a 144 Hz monitor.</p>
+<pre><code><span class="k">function</span> <span class="f">love.load</span>()
+  x, vx = <span class="n">100</span>, <span class="n">300</span>          <span class="c">-- state lives in globals (simple)</span>
+<span class="k">end</span>
+
+<span class="k">function</span> <span class="f">love.update</span>(dt)
+  x = x + vx * dt         <span class="c">-- 300 pixels per second, every second</span>
+  <span class="k">if</span> x &gt; <span class="n">700</span> <span class="k">then</span> vx = -vx <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="k">function</span> <span class="f">love.draw</span>()
+  love.graphics.circle(<span class="s">"fill"</span>, x, <span class="n">300</span>, <span class="n">40</span>)
+<span class="k">end</span></code></pre>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 3</div>
+  <div class="sec-title">Callbacks — the engine's phone numbers</div>
+  <div class="divider"></div>
+</div>
+<p>Define these functions and the engine calls them. This is the entire input contract of a LÖVE game:</p>
+<table>
+<tr><th>Callback</th><th>When</th><th>Notes</th></tr>
+<tr><td><code>love.load(arg)</code></td><td>once at startup</td><td>load assets, set up state</td></tr>
+<tr><td><code>love.update(dt)</code></td><td>every frame, before draw</td><td>seconds since last frame</td></tr>
+<tr><td><code>love.draw()</code></td><td>every frame</td><td>all drawing happens here</td></tr>
+<tr><td><code>love.keypressed(key, scancode, isrepeat)</code></td><td>key goes down</td><td><code>key == "space"</code> etc.</td></tr>
+<tr><td><code>love.keyreleased(key, scancode)</code></td><td>key comes up</td><td></td></tr>
+<tr><td><code>love.textinput(text)</code></td><td>typed text</td><td>IME-safe; use for text fields</td></tr>
+<tr><td><code>love.mousepressed(x,y,button,istouch,presses)</code></td><td>press begins</td><td><strong>also fires for touch</strong></td></tr>
+<tr><td><code>love.mousereleased(...)</code></td><td>press ends</td><td>same shape</td></tr>
+<tr><td><code>love.mousemoved(x,y,dx,dy,istouch)</code></td><td>pointer moves</td><td>deltas in dx/dy</td></tr>
+<tr><td><code>love.wheelmoved(x,y)</code></td><td>scroll</td><td>y&gt;0 is up</td></tr>
+<tr><td><code>love.touchpressed(id,x,y,dx,dy,pressure)</code></td><td>finger down</td><td>id identifies the finger</td></tr>
+<tr><td><code>love.touchreleased/.touchmoved</code></td><td>finger up/move</td><td>same signature</td></tr>
+<tr><td><code>love.resize(w,h)</code></td><td>canvas resized / phone rotated</td><td></td></tr>
+<tr><td><code>love.focus(f)</code></td><td>window/app focus gained/lost</td><td>pause here on mobile</td></tr>
+<tr><td><code>love.quit()</code></td><td>about to exit</td><td>return true to abort</td></tr>
+<tr><td><code>love.conf(t)</code></td><td>conf.lua only, before load</td><td>window options</td></tr>
+</table>
+<p>Two input styles — pick per situation. Polling asks "is it held?" for movement, charging, dragging. Events mean "it just happened" for jumps, menu clicks, typing:</p>
+<pre><code><span class="c">-- polling</span>
+<span class="k">function</span> <span class="f">love.update</span>(dt)
+  <span class="k">if</span> love.keyboard.isDown(<span class="s">"left"</span>) <span class="k">then</span> player.x = player.x - <span class="n">300</span>*dt <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="c">-- events</span>
+<span class="k">function</span> <span class="f">love.keypressed</span>(key)
+  <span class="k">if</span> key == <span class="s">"escape"</span> <span class="k">then</span> love.event.quit() <span class="k">end</span>
+<span class="k">end</span>
+<span class="k">function</span> <span class="f">love.mousepressed</span>(x, y, button, istouch)  <span class="c">-- one handler = mouse AND phone</span>
+  player.target = {x, y}
+<span class="k">end</span></code></pre>
+<div class="note">On Android, a touch also arrives as a <code>mousepressed</code> with <code>istouch = true</code> — so mouse-only games are already touch-playable. horizons-lite does the same in preview.</div>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 4</div>
+  <div class="sec-title">Drawing — love.graphics</div>
+  <div class="divider"></div>
+</div>
+<p>Colors are 0–255 per channel; alpha 0–1 (or 0–255 — the runtime normalizes). Whatever you set stays until you change it.</p>
+<pre><code>love.graphics.setColor(<span class="n">255</span>, <span class="n">200</span>, <span class="n">60</span>)        <span class="c">-- everything after draws orange</span>
+love.graphics.setColor(<span class="n">255</span>, <span class="n">255</span>, <span class="n">255</span>, <span class="n">0.5</span>)  <span class="c">-- half-transparent white</span></code></pre>
+<p>Shapes: mode is <code>"fill"</code> or <code>"line"</code>; rectangle takes an optional corner radius; arc angles are radians, clockwise:</p>
+<pre><code>love.graphics.setColor(<span class="n">255</span>, <span class="n">90</span>, <span class="n">90</span>)
+love.graphics.rectangle(<span class="s">"fill"</span>, x, y, w, h)
+love.graphics.rectangle(<span class="s">"fill"</span>, x, y, w, h, <span class="n">10</span>)   <span class="c">-- rounded corners</span>
+love.graphics.circle(<span class="s">"line"</span>, <span class="n">400</span>, <span class="n">300</span>, <span class="n">50</span>)
+love.graphics.arc(<span class="s">"fill"</span>, <span class="n">400</span>, <span class="n">300</span>, <span class="n">50</span>, <span class="n">0</span>, math.pi)
+love.graphics.line(<span class="n">0</span>, <span class="n">0</span>, <span class="n">100</span>, <span class="n">200</span>)
+love.graphics.polygon(<span class="s">"fill"</span>, <span class="n">10</span>,<span class="n">10</span>, <span class="n">200</span>,<span class="n">10</span>, <span class="n">100</span>,<span class="n">150</span>)  <span class="c">-- fill needs convex</span>
+love.graphics.points(<span class="n">5</span>, <span class="n">5</span>, <span class="n">100</span>, <span class="n">100</span>)
+love.graphics.setLineWidth(<span class="n">3</span>)</code></pre>
+<p>Text: <code>print</code> draws at a position; <code>printf</code> wraps within a pixel limit with alignment. Numbers don't auto-convert — use Lua's <code>..</code> concatenation:</p>
+<pre><code>font = love.graphics.newFont(<span class="n">24</span>)
+love.graphics.setFont(font)
+love.graphics.print(<span class="s">"Score: "</span> .. score, <span class="n">10</span>, <span class="n">10</span>)
+love.graphics.printf(<span class="s">"long text that wraps"</span>, <span class="n">100</span>, <span class="n">100</span>, <span class="n">300</span>, <span class="s">"center"</span>)</code></pre>
+<p>Images: upload the file in the Assets panel first; the name you upload is the name Lua reads. Draw takes position, rotation (radians), and scale:</p>
+<pre><code>hero = love.graphics.newImage(<span class="s">"hero.png"</span>)
+love.graphics.draw(hero, x, y)
+love.graphics.draw(hero, x, y, <span class="n">0</span>, <span class="n">2</span>, <span class="n">2</span>)   <span class="c">-- rotated 0, doubled size</span></code></pre>
+<p>The transform stack is how cameras work: push a transform, translate to negative camera position, draw the world, pop, then draw the HUD at normal coordinates:</p>
+<pre><code>love.graphics.push()
+  love.graphics.translate(<span class="n">400</span>, <span class="n">300</span>)
+  love.graphics.rotate(t)
+  love.graphics.scale(<span class="n">2</span>)
+  love.graphics.circle(<span class="s">"fill"</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">30</span>)
+love.graphics.pop()</code></pre>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 5</div>
+  <div class="sec-title">Files — love.filesystem</div>
+  <div class="divider"></div>
+</div>
+<p>The project folder <strong>is</strong> the filesystem. Reads and writes go through it — horizons-lite backs it with browser storage; desktop LÖVE backs it with the .love zip plus a save directory.</p>
+<pre><code><span class="k">local</span> data = love.filesystem.read(<span class="s">"levels/1.txt"</span>)   <span class="c">-- nil if missing</span>
+love.filesystem.write(<span class="s">"save.txt"</span>, score)
+love.filesystem.append(<span class="s">"log.txt"</span>, <span class="s">"reached level 2\n"</span>)
+<span class="k">if</span> love.filesystem.exists(<span class="s">"save.txt"</span>) <span class="k">then</span> ... <span class="k">end</span>
+<span class="k">for</span> line <span class="k">in</span> love.filesystem.lines(<span class="s">"save.txt"</span>) <span class="k">do</span> print(line) <span class="k">end</span>
+<span class="k">for</span> _, name <span class="k">in</span> ipairs(love.filesystem.getDirectoryItems(<span class="s">"levels"</span>)) <span class="k">do</span> ... <span class="k">end</span>
+love.filesystem.createDirectory(<span class="s">"levels"</span>)</code></pre>
+<p>For saves, serialize the table yourself: store <code>key=value</code> lines and parse them back with <code>for line in love.filesystem.lines(...)</code>, or use <code>string.format("%s|%d|%d", name, hp, gold)</code> records split with <code>string.gmatch</code>.</p>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 6</div>
+  <div class="sec-title">Time, random, math</div>
+  <div class="divider"></div>
+</div>
+<p><code>love.timer.getFPS()</code> reports the current rate; <code>love.timer.getTime()</code> is seconds since boot — a clock for timers and animations. Randomness: <code>love.math.random(1, 6)</code> is a die roll (integer arguments give integers), <code>love.math.random()</code> is a 0–1 float, <code>love.math.randomNormal(sd, mean)</code> is gaussian.</p>
+<p>Plain Lua <code>math</code> is always available too: <code>math.sin/cos/abs/floor/max/min</code>, <code>math.pi</code>, <code>string.format</code>, <code>table.insert/remove</code>, and <code>#t</code> for lengths. Angles are <strong>radians</strong> everywhere — <code>math.rad(180) == math.pi</code>.</p>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 7</div>
+  <div class="sec-title">Sound — love.audio</div>
+  <div class="divider"></div>
+</div>
+<p>Upload audio files in the Assets panel, then create sources. <code>"stream"</code> suits long music, <code>"static"</code> suits short effects — the distinction matters on real LÖVE (decoding behavior); in preview both play through the browser's audio element:</p>
+<pre><code>music = love.audio.newSource(<span class="s">"music.ogg"</span>, <span class="s">"stream"</span>)
+ping   = love.audio.newSource(<span class="s">"ping.wav"</span>, <span class="s">"static"</span>)
+music:setLooping(<span class="k">true</span>)
+music:play()
+ping:play()          <span class="c">-- retriggered freely</span>
+music:setVolume(<span class="n">0.5</span>)</code></pre>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 8</div>
+  <div class="sec-title">conf.lua — settings before the game</div>
+  <div class="divider"></div>
+</div>
+<pre><code><span class="k">function</span> <span class="f">love.conf</span>(t)
+  t.window.title = <span class="s">"My Game"</span>
+  t.window.width = <span class="n">800</span>
+  t.window.height = <span class="n">600</span>
+  t.window.resizable = <span class="k">true</span>
+<span class="k">end</span></code></pre>
+<p>horizons-lite reads width/height/title at Run and sizes the preview canvas and header. It runs before <code>love.load</code> — the same order real LÖVE uses.</p>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 9</div>
+  <div class="sec-title">Structuring bigger games</div>
+  <div class="divider"></div>
+</div>
+<p>The pattern that scales from 50 to 5000 lines is a state machine. Each screen is a table of callbacks; one dispatcher routes engine calls to the active screen:</p>
+<pre><code>states = {}
+<span class="k">local</span> current
+
+<span class="k">function</span> <span class="f">setState</span>(name, ...)
+  current = states[name]
+  <span class="k">if</span> current.enter <span class="k">then</span> current.enter(...) <span class="k">end</span>
+<span class="k">end</span>
+
+states.menu = {
+  draw = <span class="k">function</span>() love.graphics.print(<span class="s">"press space"</span>, <span class="n">300</span>, <span class="n">280</span>) <span class="k">end</span>,
+  keypressed = <span class="k">function</span>(key) <span class="k">if</span> key == <span class="s">"space"</span> <span class="k">then</span> setState(<span class="s">"game"</span>) <span class="k">end</span> <span class="k">end</span>,
+}
+states.game = {
+  enter = <span class="k">function</span>() score = <span class="n">0</span> <span class="k">end</span>,
+  update = <span class="k">function</span>(dt) score = score + dt <span class="k">end</span>,
+  draw = <span class="k">function</span>() love.graphics.print(<span class="s">"score "</span> .. math.floor(score), <span class="n">10</span>, <span class="n">10</span>) <span class="k">end</span>,
+}
+
+<span class="k">function</span> <span class="f">love.load</span>() setState(<span class="s">"menu"</span>) <span class="k">end</span>
+<span class="k">function</span> <span class="f">love.update</span>(dt) <span class="k">if</span> current.update <span class="k">then</span> current.update(dt) <span class="k">end</span> <span class="k">end</span>
+<span class="k">function</span> <span class="f">love.draw</span>() current.draw() <span class="k">end</span></code></pre>
+<p>Multiple files: put <code>player.lua</code> in the project and <code>local player = require("player")</code> — require uses the project FS, no <code>.lua</code> suffix. Objects are tables with metatables:</p>
+<pre><code><span class="c">-- player.lua</span>
+<span class="k">local</span> Player = {}
+Player.__index = Player
+<span class="k">function</span> Player.new(x, y) <span class="k">return</span> setmetatable({x=x, y=y}, Player) <span class="k">end</span>
+<span class="k">function</span> Player:update(dt) self.x = self.x + <span class="n">100</span>*dt <span class="k">end</span>
+<span class="k">function</span> Player:draw() love.graphics.circle(<span class="s">"fill"</span>, self.x, self.y, <span class="n">10</span>) <span class="k">end</span>
+<span class="k">return</span> Player</code></pre>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 10</div>
+  <div class="sec-title">Debugging in horizons-lite</div>
+  <div class="divider"></div>
+</div>
+<p>print() lands in the Console tab — values, markers, table lengths; repeats collapse automatically so a print-per-frame doesn't flood. The Debug tab shows live FPS, frame time, draw calls per frame, frame count, and heap. The Inspect tab lists every global your game created, with live values — watch score change as you play.</p>
+<p>Errors stop the run, paint the LÖVE-style blue error screen with the message and line number, and log in red to the console. Classic checks: <code>print(type(x))</code> when something is nil, and <code>print(pcall(f))</code> around suspicious calls. The editor's Find button and line numbers get you from error to fix fast.</p>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 11</div>
+  <div class="sec-title">Preview vs desktop LÖVE — porting notes</div>
+  <div class="divider"></div>
+</div>
+<table>
+<tr><th>Thing</th><th>horizons-lite preview</th><th>desktop LÖVE 11.5</th></tr>
+<tr><td>VM</td><td>Lua 5.3 (Fengari)</td><td>LuaJIT (5.1-compatible)</td></tr>
+<tr><td>graphics backend</td><td>2D canvas</td><td>OpenGL / Vulkan</td></tr>
+<tr><td>images</td><td>uploaded assets only</td><td>any file in the project</td></tr>
+<tr><td>audio</td><td>&lt;audio&gt; for uploads</td><td>OpenAL, full Source API</td></tr>
+<tr><td>physics/threads/shaders</td><td>stubbed or omitted</td><td>full</td></tr>
+<tr><td>filesystem writes</td><td>browser storage</td><td>real save dir</td></tr>
+</table>
+<p>To move a project to desktop: Export the <code>.love</code> and drag it onto LÖVE — it runs. Physics-heavy games need the sim ported (Box2D calls are stubbed here); everything else transfers as-is.</p>
+
+<div class="chapter-header">
+  <div class="sec-tag">Chapter 12</div>
+  <div class="sec-title">Recipe book</div>
+  <div class="divider"></div>
+</div>
+<div class="card"><div class="ct">Bounce with walls</div><p>Reverse velocity on bounds: <code>if x &gt; max or x &lt; min then vx = -vx end</code>.</p></div>
+<div class="card"><div class="ct">Orbit</div><p><code>x = cx + r*cos(t); y = cy + r*sin(t)</code> — accumulate <code>t = t + dt</code>.</p></div>
+<div class="card"><div class="ct">Timers</div><p><code>t = t + dt; if t &gt; interval then t = 0; fire() end</code>.</p></div>
+<div class="card"><div class="ct">Blinking</div><p><code>visible = (t % 1) &lt; 0.5</code>.</p></div>
+<div class="card"><div class="ct">Screen shake</div><p>After push: <code>translate(random(-s,s), random(-s,s))</code>.</p></div>
+<div class="card"><div class="ct">Particles</div><p>Table of <code>{x,y,vx,vy,life}</code> updated with dt, drawn with points.</p></div>
+<p>All of these run in the preview today — and identically on desktop LÖVE.</p>
+
+</div>
+
+<div class="ending">
+  <div class="big">Now go make something.</div>
+  <div class="sub">Press Run. Break it. Read the console. Fix it. That loop is the whole craft — in horizons-lite or on desktop LÖVE, it's the same loop forever.</div>
+  <div style="position:absolute; bottom:64px; left:64px; color:#9aa3b2; font-size:12px; letter-spacing:.12em; text-transform:uppercase;">horizons-lite · engine manual · 2026</div>
+</div>
+
+</body>
+</html>

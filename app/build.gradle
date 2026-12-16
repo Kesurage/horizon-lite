@@ -1,0 +1,234 @@
+import java.nio.charset.StandardCharsets
+
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace "org.love2d.android"
+    ndkVersion '27.3.13750724'
+
+    defaultConfig {
+        applicationId project.properties["app.application_id"]
+        versionCode project.properties["app.version_code"].toInteger()
+        versionName project.properties["app.version_name"]
+        minSdk 23
+        compileSdk = 37
+        targetSdk 35
+
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=1", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5", "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON", "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
+                // https://issuetracker.google.com/issues/274493986
+                // Transitive shared library that's added through `add_dependencies` is not taken into
+                // account. This result in liboboe.so and libluajit.so not get included into the final
+                // APK. "love" target depends on LuaJIT, and "OpenAL" target depends on oboe::oboe
+                // (which provides liboboe.so). So, add "OpenAL" and "love" target.
+                targets "love_android", "OpenAL", "love"
+            }
+        }
+
+        ndk {
+            //noinspection ChromeOsAbiSupport
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64'
+            debugSymbolLevel 'full'
+        }
+
+        def getAppName = {
+            def nameArray = project.properties["app.name_byte_array"]
+            def name = project.properties["app.name"]
+            if (name != null && nameArray != null) {
+                throw new Exception("Only define either `app.name` or `app.name_byte_array` in gradle.properties, but not both!")
+            }
+
+            if (name == null) {
+                def nameArraySplit = nameArray.split(",")
+                def nameBytes = new byte[nameArraySplit.length]
+                def count = 0
+                for (String s: nameArraySplit) {
+                    nameBytes[count++] = (byte) Integer.parseInt(s)
+                }
+                return new String(nameBytes, StandardCharsets.UTF_8)
+            }
+            return name
+        }
+
+        manifestPlaceholders = [
+            NAME:getAppName(),
+            ORIENTATION:project.properties["app.orientation"],
+        ]
+    }
+
+    def retrieveAll3pModules = { ->
+        def modules = []
+
+        fileTree("src/main/cpp/lua-modules/").visit { FileVisitDetails details ->
+            if (details.isDirectory()) {
+                if (file(details.file.path + "/Android.mk").exists() ||
+                        file(details.file.path + "/CMakeLists.mk").exists()) {
+                    def logger = project.getLogger()
+                    logger.lifecycle("3rd-party module: " + details.file.path)
+
+                    def javainfo = file(details.file.path + "/java.txt")
+                    if (javainfo.exists()) {
+                        def fstream = new FileInputStream(javainfo)
+                        def infile = new BufferedReader(new InputStreamReader(fstream))
+                        def javapath = infile.readLine().replace("\\", "/")
+                        def mpath = null
+
+                        if (javapath[0] != '/') {
+                            mpath = details.file.path + "/" + javapath
+                        } else {
+                            mpath = details.file.path + javapath
+                        }
+
+                        modules << mpath
+
+                        logger.lifecycle("Registered path " + mpath)
+                        infile.close()
+                    }
+                }
+            }
+        }
+
+        return modules
+    }
+
+    // Debug builds use the Android Gradle Plugin's default local debug key.
+    signingConfigs {
+        // Release signing is supplied only by CI through environment variables.
+        // No private signing material is stored in the repository.
+        release {
+            def releaseStoreFile = System.getenv("CODELOVE_RELEASE_STORE_FILE")
+            if (releaseStoreFile) {
+                storeFile file(releaseStoreFile)
+                storeType 'pkcs12'
+                storePassword System.getenv("CODELOVE_RELEASE_STORE_PASSWORD")
+                keyAlias System.getenv("CODELOVE_RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("CODELOVE_RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+
+            // Local release builds remain unsigned unless the release signing
+            // environment is explicitly provided.
+            if (System.getenv("CODELOVE_RELEASE_STORE_FILE")) {
+                signingConfig signingConfigs.release
+            }
+
+            // v1/v2/v3 signing is applied by CI with apksigner after the
+            // build (AGP 9 removed the per-buildType scheme toggles).
+            // v1 (JAR, API<24), v2 (7.0+), v3 (9.0+, key rotation) —
+            // installs across old and new Android.
+        }
+    }
+
+    buildFeatures {
+        prefab true
+        // GameActivity distingue o APK normal do jogo incorporado por BuildConfig.FLAVOR.
+        buildConfig true
+    }
+
+    flavorDimensions = ['mode', 'recording']
+    productFlavors {
+        normal {
+            dimension 'mode'
+            externalNativeBuild {
+                cmake {
+                    arguments "-DCODELOVE_PREVIEW_METRICS=ON"
+                }
+            }
+        }
+        embed {
+            dimension 'mode'
+        }
+        record {
+            dimension 'recording'
+        }
+        noRecord {
+            dimension 'recording'
+        }
+    }
+
+    sourceSets {
+        main {
+            java {
+                srcDir 'src/main/cpp/megasource/libs/SDL3/android-project/app/src/main/java'
+                srcDir 'src/main/java'
+                srcDir 'src/main/cpp/love/src/libraries/luahttps/src/android/java'
+                srcDirs += retrieveAll3pModules()
+            }
+        }
+        normal {
+            java {
+                srcDir 'src/normal/java'
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            // '+' notation apparently has been supported long time ago
+            // https://issuetracker.google.com/issues/110693527#comment22
+            // We require CMake 3.21 because r23 has important fixes
+            // that's only fixed if CMake 3.21 is used.
+            // https://github.com/android/ndk/issues/463
+            version '3.21.0+'
+        }
+    }
+    packagingOptions {
+        resources {
+            excludes += ['META-INF/LICENSE.md']
+        }
+        jniLibs {
+            excludes += [
+                'lib/armeabi-v7a/libOpenSLES.so',
+                'lib/arm64-v8a/libOpenSLES.so',
+                'lib/x86/libOpenSLES.so',
+                'lib/x86_64/libOpenSLES.so'
+            ]
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+    // Sora Editor: motor de edicao com suporte a Lua, abas e autocomplete.
+    // Optional local rebuild of the LGPL library; default release stays unchanged.
+    def localSora = providers.gradleProperty('codelove.localSoraAar').orNull
+    if (localSora != null) {
+        def aar = file(localSora)
+        if (!aar.isFile() || !aar.name.endsWith('.aar')) {
+            throw new GradleException('codelove.localSoraAar must identify a local Sora AAR')
+        }
+        normalImplementation files(aar)
+        // A file AAR has no transitive metadata. Match the pinned upstream editor module.
+        normalImplementation 'androidx.annotation:annotation:1.11.0'
+        normalImplementation 'androidx.collection:collection:1.6.0'
+        normalImplementation 'org.jetbrains.kotlin:kotlin-stdlib:2.4.10'
+    } else {
+        normalImplementation 'io.github.rosemoe:editor:0.24.7'
+    }
+    // APK signing is only for the CodeLove editor; never package it inside games.
+    normalImplementation 'com.android.tools.build:apksig:8.13.2'
+    // Per-game offline PKCS#12 identities and self-signed X.509 certificates.
+    // Included only in the CodeLove editor flavor, never the exported runtime.
+    normalImplementation 'org.bouncycastle:bcprov-jdk18on:1.86'
+    normalImplementation 'org.bouncycastle:bcpkix-jdk18on:1.86'
+    implementation 'com.google.oboe:oboe:1.9.3'
+}
+
+// We don't even use Kotlin. Why we have to care about it?
+configurations.implementation {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+}
