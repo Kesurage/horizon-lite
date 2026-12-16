@@ -10,7 +10,6 @@
   <span class="spacer"></span>
   <button id="runBtn" title="Run (Ctrl+Enter)">▶ Run</button>
   <button id="stopBtn" title="Stop">■ Stop</button>
-  <button id="aiBtn" title="AI assistant (Ctrl+I)">✦ AI</button>
   <button id="guideBtn" title="Guide &amp; manual (F1)">📖 Guide</button>
   <button id="settingsBtn" title="Settings">⚙</button>
   <span id="netWrap" title="Network status"><span id="netDot"></span> <span id="netLabel">offline</span></span>
@@ -101,13 +100,6 @@
           <select id="setCanvas"><option value="800x600">800 × 600</option><option value="1280x720">1280 × 720</option><option value="720x1280">720 × 1280 (portrait)</option><option value="390x844">390 × 844 (phone)</option><option value="1280x800">1280 × 800</option></select></div>
         <div class="setrow"><label>Print to console</label><input type="checkbox" id="setPrint" checked><span class="val">love.graphics.print output goes to the console</span></div>
       </div>
-      <div class="setgroup"><h4>AI (BYOK)</h4>
-        <div class="setrow"><label>Default provider</label><select id="setAIProvider"></select></div>
-        <div class="setrow"><label>Default mode</label><select id="setAIMode"><option value="talk">Talk</option><option value="build">Build</option></select></div>
-        <div class="setrow"><label>Full access (lethal)</label><input type="checkbox" id="setAILethal"> <span class="val">allow the agent to edit files &amp; run code without asking</span></div>
-        <div class="setrow"><label>Agent model (Build)</label><input type="text" id="setAIBuildModel" placeholder="e.g. gemini-2.0-flash" style="flex:1;min-width:180px"></div>
-        <div class="setrow"><button class="small" id="openAIKeysBtn">Manage API keys →</button><span class="val" id="keyCountLabel">0 keys stored</span></div>
-      </div>
       <div class="setgroup"><h4>Storage</h4>
         <div class="setrow"><label>Project autosave</label><input type="checkbox" id="setAutosave" checked></div>
         <div class="setrow"><button class="small" id="exportProjectBtn">⤓ Export project (.zip/.love data)</button><button class="small" id="importProjectBtn">⤒ Import</button></div>
@@ -127,44 +119,6 @@
   </div>
 </div>
 
-<!-- ====== AI assistant ====== -->
-<div class="modal" id="aiModal">
-  <div class="mcard">
-    <div class="mhead">
-      <span id="aiModeBadge" style="font-size:11px;padding:2px 10px;border-radius:20px;background:var(--accent);color:#fff;font-weight:600">TALK</span>
-      <h3>✦ AI assistant <small style="color:var(--muted);font-size:11px" id="aiProviderLabel">no provider</small></h3>
-      <span class="spacer"></span>
-      <button class="small" id="aiModeSwitch" title="Switch Talk / Build">⇄ switch mode</button>
-      <button class="icon" data-close="aiModal">✕</button>
-    </div>
-    <div id="aiLayout">
-      <div id="aiChatWrap">
-        <div id="aiMsgs"></div>
-        <div id="aiInputRow">
-          <input id="aiInput" placeholder="Ask about LÖVE, or in Build mode: describe what to build…">
-          <button id="aiSendBtn" class="primary">Send</button>
-          <button id="aiApplyBtn" class="small" title="Apply last proposed patch" style="display:none">⟲ Apply patch</button>
-        </div>
-      </div>
-      <div id="aiSide">
-        <div class="sec">Provider</div>
-        <select id="aiProvider" style="width:100%"></select>
-        <div class="sec">Model</div>
-        <select id="aiModel" style="width:100%"></select>
-        <input type="text" id="aiModelCustom" placeholder="custom model id" style="width:100%;display:none">
-        <div class="sec">Key</div>
-        <input type="password" id="aiKey" placeholder="API key (stored locally only)" style="width:100%">
-        <button class="small" id="aiKeySave" style="width:100%">Save key locally</button>
-        <div class="sec">Status</div>
-        <div id="aiStatus">Pick a provider and paste its API key.</div>
-        <div class="sec">Permissions</div>
-        <div class="setrow" style="margin:0"><label style="min-width:0">Full access</label><input type="checkbox" id="aiLethal"></div>
-        <div style="font-size:11px;color:var(--muted);line-height:1.45">Full access lets Build mode write files, delete files, and run the game without confirmation. Keys never leave this device except to the chosen provider's API.</div>
-        <div class="sec">History</div>
-        <button class="small" id="aiClearBtn" style="width:100%">Clear chat</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <input type="file" id="hiddenFileInput" style="display:none">
