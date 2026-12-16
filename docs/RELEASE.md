@@ -1,15 +1,12 @@
 # Release notes & signing
 
-## v0.3.1 (interface polish + AI handler)
+## v0.3.1 (interface polish)
 
 - Run/preview auto-saves every dirty tab silently — no more save prompt on play
 - Settings: update-check row and all GitHub/Discord links removed; footer is
   licenses + version only
 - App icon replaced with the original Horizon-Lite logo (adaptive + legacy
   launchers, in-app brand logo); SAF documents icon follows
-- AI handler: new Gemini-only quick agent beside the main assistant — error
-  detection/fix patches (Gemma 4 26B/31B), asset management (Gemini 3.5 Flash
-  Lite), optional web search grounding; strictly needs a Gemini API key
 - Interface: dialog enter/exit animations app-wide, press-feedback scale on
   header buttons, warm-paper bright theme matching the amber HUD
 

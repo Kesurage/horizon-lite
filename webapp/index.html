@@ -144,15 +144,11 @@ label{color:var(--muted);font-size:12px}
 .apiitem .nm{font-family:var(--font-mono);color:var(--accent);font-weight:600}
 .apiitem .sig{font-family:var(--font-mono);color:var(--text);font-size:12px;display:block;margin:3px 0}
 .apiitem .ds{color:var(--muted);font-size:12.5px;display:block}
-/* AI panel */
-#aiModal .mcard{max-width:900px;height:86vh}
 #aiLayout{display:flex;min-height:0;flex:1}
 #aiChatWrap{flex:1;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--border)}
 #aiMsgs{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:86%;border-radius:12px;padding:8px 14px;line-height:1.55;white-space:pre-wrap;word-break:break-word;font-size:13.5px}
 .msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:3px}
-.msg.assistant{align-self:flex-start;background:var(--bg3);border:1px solid var(--border);border-bottom-left-radius:3px}
-.msg.assistant code{font-family:var(--font-mono);background:var(--bg);padding:1px 5px;border-radius:4px;font-size:12px}
 .msg.system{align-self:center;background:transparent;color:var(--muted);font-size:11.5px;max-width:100%;text-align:center}
 #aiInputRow{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--border);flex-wrap:wrap}
 #aiInput{flex:1;min-width:200px}
@@ -211,7 +207,6 @@ label{color:var(--muted);font-size:12px}
   <span class="spacer"></span>
   <button id="runBtn" title="Run (Ctrl+Enter)">▶ Run</button>
   <button id="stopBtn" title="Stop">■ Stop</button>
-  <button id="aiBtn" title="AI assistant (Ctrl+I)">✦ AI</button>
   <button id="guideBtn" title="Guide &amp; manual (F1)">📖 Guide</button>
   <button id="settingsBtn" title="Settings">⚙</button>
   <span id="netWrap" title="Network status"><span id="netDot"></span> <span id="netLabel">offline</span></span>
@@ -302,13 +297,6 @@ label{color:var(--muted);font-size:12px}
           <select id="setCanvas"><option value="800x600">800 × 600</option><option value="1280x720">1280 × 720</option><option value="720x1280">720 × 1280 (portrait)</option><option value="390x844">390 × 844 (phone)</option><option value="1280x800">1280 × 800</option></select></div>
         <div class="setrow"><label>Print to console</label><input type="checkbox" id="setPrint" checked><span class="val">love.graphics.print output goes to the console</span></div>
       </div>
-      <div class="setgroup"><h4>AI (BYOK)</h4>
-        <div class="setrow"><label>Default provider</label><select id="setAIProvider"></select></div>
-        <div class="setrow"><label>Default mode</label><select id="setAIMode"><option value="talk">Talk</option><option value="build">Build</option></select></div>
-        <div class="setrow"><label>Full access (lethal)</label><input type="checkbox" id="setAILethal"> <span class="val">allow the agent to edit files &amp; run code without asking</span></div>
-        <div class="setrow"><label>Agent model (Build)</label><input type="text" id="setAIBuildModel" placeholder="e.g. gemini-2.0-flash" style="flex:1;min-width:180px"></div>
-        <div class="setrow"><button class="small" id="openAIKeysBtn">Manage API keys →</button><span class="val" id="keyCountLabel">0 keys stored</span></div>
-      </div>
       <div class="setgroup"><h4>Storage</h4>
         <div class="setrow"><label>Project autosave</label><input type="checkbox" id="setAutosave" checked></div>
         <div class="setrow"><button class="small" id="exportProjectBtn">⤓ Export project (.zip/.love data)</button><button class="small" id="importProjectBtn">⤒ Import</button></div>
@@ -328,44 +316,6 @@ label{color:var(--muted);font-size:12px}
   </div>
 </div>
 
-<!-- ====== AI assistant ====== -->
-<div class="modal" id="aiModal">
-  <div class="mcard">
-    <div class="mhead">
-      <span id="aiModeBadge" style="font-size:11px;padding:2px 10px;border-radius:20px;background:var(--accent);color:#fff;font-weight:600">TALK</span>
-      <h3>✦ AI assistant <small style="color:var(--muted);font-size:11px" id="aiProviderLabel">no provider</small></h3>
-      <span class="spacer"></span>
-      <button class="small" id="aiModeSwitch" title="Switch Talk / Build">⇄ switch mode</button>
-      <button class="icon" data-close="aiModal">✕</button>
-    </div>
-    <div id="aiLayout">
-      <div id="aiChatWrap">
-        <div id="aiMsgs"></div>
-        <div id="aiInputRow">
-          <input id="aiInput" placeholder="Ask about LÖVE, or in Build mode: describe what to build…">
-          <button id="aiSendBtn" class="primary">Send</button>
-          <button id="aiApplyBtn" class="small" title="Apply last proposed patch" style="display:none">⟲ Apply patch</button>
-        </div>
-      </div>
-      <div id="aiSide">
-        <div class="sec">Provider</div>
-        <select id="aiProvider" style="width:100%"></select>
-        <div class="sec">Model</div>
-        <select id="aiModel" style="width:100%"></select>
-        <input type="text" id="aiModelCustom" placeholder="custom model id" style="width:100%;display:none">
-        <div class="sec">Key</div>
-        <input type="password" id="aiKey" placeholder="API key (stored locally only)" style="width:100%">
-        <button class="small" id="aiKeySave" style="width:100%">Save key locally</button>
-        <div class="sec">Status</div>
-        <div id="aiStatus">Pick a provider and paste its API key.</div>
-        <div class="sec">Permissions</div>
-        <div class="setrow" style="margin:0"><label style="min-width:0">Full access</label><input type="checkbox" id="aiLethal"></div>
-        <div style="font-size:11px;color:var(--muted);line-height:1.45">Full access lets Build mode write files, delete files, and run the game without confirmation. Keys never leave this device except to the chosen provider's API.</div>
-        <div class="sec">History</div>
-        <button class="small" id="aiClearBtn" style="width:100%">Clear chat</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <input type="file" id="hiddenFileInput" style="display:none">
@@ -601,7 +551,7 @@ HL.COMPLETIONS = [];
 
 // --- guide content (rendered into guideModal) ---
 HL.GUIDE = [
-{t:"What is horizons-lite?", b:`<p>horizons-lite is a browser-native studio inspired by <b>CodeLove</b> — a real Android app that lets you build LÖVE games on a phone. horizons-lite keeps that philosophy: a <b>code-first</b> editor, a working preview, a console, and an AI assistant, but it runs anywhere (Android, desktop, tablet) because it is one self-contained HTML file with a real Lua interpreter (<a href="https://fengari.io" target="_blank" rel="noopener">Fengari</a>) built in. No install, no build server, works offline.</p>
+{t:"What is horizons-lite?", b:`<p>horizons-lite is a browser-native studio inspired by <b>CodeLove</b> — a real Android app that lets you build LÖVE games on a phone. horizons-lite keeps that philosophy: a <b>code-first</b> editor, a working preview, and a console, and it runs anywhere (Android, desktop, tablet) because it is one self-contained HTML file with a real Lua interpreter (<a href="https://fengari.io" target="_blank" rel="noopener">Fengari</a>) built in. No install, no build server, works offline.</p>
 <p>The game code you write here is <b>real LÖVE code</b> — the same <code>love.load / love.update / love.draw</code> structure that runs on desktop LÖVE 11.5 and in CodeLove's Android runtime. The preview implements the core 2D API on a canvas so most beginner-to-intermediate games run identically.</p>`},
 {t:"The three callbacks that run everything", b:`<p>A LÖVE game is just a Lua file that defines functions that the engine calls. You don't write a main loop — the engine does, and calls your hooks:</p>
 <pre>function love.load()      -- runs ONCE at startup
@@ -683,66 +633,6 @@ ping:play()</pre>
 // --- API reference quick list (module pick) ---
 HL.API_TABS = true;
 
-// --- AI providers ---
-HL.PROVIDERS = [
- {id:"gemini", name:"Google Gemini", url:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
-  models:[{id:"gemini-2.0-flash",name:"Gemini 2.0 Flash (free tier)"},{id:"gemini-2.0-flash-lite",name:"Gemini 2.0 Flash-Lite (free tier)"},{id:"gemini-1.5-flash",name:"Gemini 1.5 Flash (free tier)"},{id:"gemini-1.5-flash-8b",name:"Gemini 1.5 Flash-8B (free tier)"},{id:"gemini-1.5-pro",name:"Gemini 1.5 Pro"}], custom:true,
-  doc:"Get a key at aistudio.google.com → Get API key. Free tier with rate limits.",
-  buildReq:(model,key,messages,sys)=>({
-    url:`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-    body:{system_instruction:{parts:[{text:sys}]},contents:messages.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}))},
-    parse:(j)=>{
-      try{ const c=j.candidates[0].content.parts.map(p=>p.text||"").join(""); return {text:c}; }catch(e){ return {err:(j.error&&j.error.message)||JSON.stringify(j).slice(0,200)}; }
-    }})},
- {id:"glm", name:"Z.ai GLM", url:"https://api.z.ai/api/paas/v4/chat/completions",
-  models:[{id:"glm-4.5-air",name:"GLM-4.5-Air (free-ish)"},{id:"glm-4-flash",name:"GLM-4-Flash (free)"},{id:"glm-4-flashx",name:"GLM-4-FlashX (free)"},{id:"glm-4.5-flash",name:"GLM-4.5-Flash (free)"}], custom:true,
-  doc:"BigModel open platform key (Z.ai). glm-4-flash family has free tiers.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"https://api.z.ai/api/paas/v4/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-    body:{model,messages:[{role:"system",content:sys},...messages],temperature:0.6},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})},
- {id:"openrouter", name:"OpenRouter (free models)", url:"https://openrouter.ai/api/v1/chat/completions",
-  models:[{id:"meta-llama/llama-3.3-70b-instruct:free",name:"Llama 3.3 70B (free)"},{id:"google/gemini-2.0-flash-exp:free",name:"Gemini 2.0 Flash Exp (free)"},{id:"deepseek/deepseek-chat-v3.1:free",name:"DeepSeek V3.1 (free)"},{id:"qwen/qwen-2.5-72b-instruct:free",name:"Qwen 2.5 72B (free)"},{id:"mistralai/mistral-7b-instruct:free",name:"Mistral 7B (free)"},{id:"nvidia/nemoh:",name:"—"}], custom:true,
-  doc:"openrouter.ai key. Only :free models cost nothing.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"https://openrouter.ai/api/v1/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-    body:{model,messages:[{role:"system",content:sys},...messages]},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})},
- {id:"groq", name:"Groq (free tier)", url:"https://api.groq.com/openai/v1/chat/completions",
-  models:[{id:"llama-3.3-70b-versatile",name:"Llama 3.3 70B Versatile"},{id:"llama-3.1-8b-instant",name:"Llama 3.1 8B Instant"},{id:"gemma2-9b-it",name:"Gemma2 9B"}], custom:true,
-  doc:"console.groq.com — generous free tier.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"https://api.groq.com/openai/v1/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-    body:{model,messages:[{role:"system",content:sys},...messages],temperature:0.6},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})},
- {id:"ollama", name:"Ollama (local, free)", url:"http://localhost:11434/api/chat",
-  models:[{id:"qwen2.5:7b",name:"Qwen 2.5 7B"},{id:"llama3.2:3b",name:"Llama 3.2 3B"},{id:"gemma3:4b",name:"Gemma3 4B"},{id:"phi4-mini",name:"Phi-4 Mini"}], custom:true,
-  doc:"Run Ollama on your machine/Android (Termux). Free forever, offline.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"http://localhost:11434/api/chat",
-    body:{model,messages:[{role:"system",content:sys},...messages],stream:false},
-    parse:(j)=>{ try{ return {text:j.message.content}; }catch(e){ return {err:"is Ollama running?"}; } }})},
- {id:"lmstudio", name:"LM Studio (local, free)", url:"http://localhost:1234/v1/chat/completions",
-  models:[{id:"qwen2.5-7b-instruct",name:"server model"}], custom:true,
-  doc:"LM Studio local server, OpenAI-compatible on port 1234.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"http://localhost:1234/v1/chat/completions",
-    headers:{"Content-Type":"application/json"},
-    body:{model,messages:[{role:"system",content:sys},...messages]},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:"is LM Studio server on?"}; } }})},
- {id:"openai-compatible", name:"Custom OpenAI-compatible endpoint", url:"",
-  models:[{id:"",name:"type model id below"}], custom:true,
-  doc:"Any OpenAI-style /chat/completions API (Together, Mistral, local…). Set base URL + key.",
-  buildReq:(model,key,messages,sys)=>({
-    url:(HL.cfg.baseURL||"https://api.openai.com/v1")+"/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+(key||"none")},
-    body:{model,messages:[{role:"system",content:sys},...messages]},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})}
-];
-HL.PROVIDERS[2].models.pop(); // drop placeholder nvidia
 
 /* ================= horizons-lite: code editor ================= */
 "use strict";
@@ -2240,236 +2130,6 @@ end
   return rt;
 })();
 
-/* ================= horizons-lite: AI BYOK assistant ================= */
-"use strict";
-/*  BYOK = bring your own key. Keys live ONLY in localStorage on this device;
-    requests go straight from the browser to the provider you picked.
-    Two modes: TALK (Q&A about LÖVE) and BUILD (agentic — can read/write
-    project files and run the game; "full access" skips confirmations). */
-
-HL.ai = (function(){
-  let msgs = [];        // {role, content}
-  let mode = "talk";    // talk | build
-  let provider = "gemini";
-  let lastPatch = null; // {path, content} from Build mode
-  const MAXCTX = 12;
-
-  const SYS_TALK = `You are the horizons-lite assistant, an expert on the LÖVE (love2d) 11.x framework and Lua 5.1/5.3. The user is a beginner-friendly developer working in a browser IDE. Answer with short, practical, complete code examples using the real LÖVE API (love.load/update/draw, love.graphics.*, love.filesystem.*). Format code in fenced \`\`\`lua blocks. Be concise.`;
-
-  const SYS_BUILD = `You are horizons-lite Build mode: an autonomous game-building agent inside a browser LÖVE IDE. You have TOOLS. Always reply with EXACTLY ONE fenced code block of the form:
-\`\`\`lua
--- FILE: main.lua
-...complete file content...
-\`\`\`
-Rules: produce a COMPLETE runnable main.lua (and additional -- FILE: <path> blocks if the project needs more files such as conf.lua). Use only the preview-supported API: love.load/update/draw/keypressed/keyreleased/mousepressed/mousereleased/touchpressed/touchreleased, love.graphics (print, printf, setColor, setBackgroundColor, rectangle, circle, arc, line, polygon, points, newFont, setFont, draw for images uploaded as assets, push/pop/translate/rotate/scale/origin, setLineWidth, getWidth, getHeight), love.keyboard.isDown, love.mouse.getPosition/isDown, love.filesystem.read/write, love.timer.getFPS, love.math.random, love.event.quit, love.system.getOS. Images exist only if uploaded as assets — otherwise draw shapes. Physics/audio are stubs (log only). Canvas default 800x600. Games must be self-contained, fun, and 60fps-smooth using dt. No external files, no require of missing modules. Output ONLY the code block, no prose.`;
-
-  function activeProvider(){ return HL.PROVIDERS.find(p=>p.id===provider) || HL.PROVIDERS[0]; }
-  function modelId(){
-    const sel = document.getElementById("aiModel");
-    const custom = document.getElementById("aiModelCustom");
-    if (custom && custom.style.display !== "none" && custom.value.trim()) return custom.value.trim();
-    return sel ? sel.value : "";
-  }
-  function key(){
-    const k = document.getElementById("aiKey").value.trim();
-    const stored = HL.cfg.keys[provider] || "";
-    return k || stored;
-  }
-
-  // ---------- UI ----------
-  function init(){
-    const sel = document.getElementById("aiProvider");
-    sel.innerHTML = HL.PROVIDERS.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
-    const modelSel = document.getElementById("aiModel");
-    function fillModels(){
-      const p = activeProvider();
-      modelSel.innerHTML = p.models.map(m=>`<option value="${m.id}">${m.name}</option>`).join("");
-      const custom = document.getElementById("aiModelCustom");
-      custom.style.display = p.custom ? "block" : "none";
-      custom.placeholder = "custom model id (optional)";
-      document.getElementById("aiStatus").innerHTML = esc(p.doc);
-      // restore key
-      const k = HL.cfg.keys[provider];
-      document.getElementById("aiKey").value = k ? k : "";
-      updateProviderLabel();
-    }
-    sel.value = provider;
-    sel.onchange = ()=>{ provider = sel.value; fillModels(); syncSettings(); };
-    modelSel.onchange = syncSettings;
-    document.getElementById("aiModelCustom").oninput = syncSettings;
-    document.getElementById("aiKeySave").onclick = ()=>{
-      const v = document.getElementById("aiKey").value.trim();
-      HL.cfg.keys[provider] = v; HL.ui.saveCfg();
-      HL.ui.toast(v ? "key saved locally (this device only)" : "key cleared");
-      updateKeyCount();
-    };
-    fillModels();
-    if (HL.cfg.aiProvider){ provider = HL.cfg.aiProvider; sel.value = provider; fillModels(); }
-    if (HL.cfg.aiBuildModel) document.getElementById("aiModelCustom").value = HL.cfg.aiBuildModel;
-
-    document.getElementById("aiSendBtn").onclick = send;
-    document.getElementById("aiInput").addEventListener("keydown", e=>{
-      if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); }
-    });
-    document.getElementById("aiModeSwitch").onclick = toggleMode;
-    document.getElementById("aiClearBtn").onclick = ()=>{ msgs = []; lastPatch = null; renderMsgs(); addMsg("system", "chat cleared"); };
-    document.getElementById("aiApplyBtn").onclick = ()=>{
-      if (!lastPatch) return;
-      applyPatch(lastPatch, true);
-      document.getElementById("aiApplyBtn").style.display = "none";
-    };
-    document.getElementById("aiLethal").checked = !!HL.cfg.aiLethal;
-    document.getElementById("aiLethal").onchange = (e)=>{ HL.cfg.aiLethal = e.target.checked; HL.ui.saveCfg(); };
-    setMode(HL.cfg.aiMode || "talk", true);
-  }
-
-  function setMode(m, silent){
-    mode = m;
-    const badge = document.getElementById("aiModeBadge");
-    badge.textContent = m.toUpperCase();
-    badge.style.background = m === "build" ? "var(--warn)" : "var(--accent)";
-    document.getElementById("aiInput").placeholder = m === "build"
-      ? "Describe the game to build — the agent writes the files and runs it…"
-      : "Ask anything about LÖVE / Lua / your game…";
-    if (!silent && msgs.length) addMsg("system", `mode → ${m}`);
-    HL.cfg.aiMode = m; HL.ui.saveCfg();
-  }
-  function toggleMode(){ setMode(mode === "talk" ? "build" : "talk"); }
-
-  function updateProviderLabel(){
-    const p = activeProvider();
-    document.getElementById("aiProviderLabel").textContent = p.name + (HL.cfg.keys[p.id] ? " • key ✓" : "");
-  }
-  function updateKeyCount(){
-    const n = Object.keys(HL.cfg.keys).filter(k=>HL.cfg.keys[k]).length;
-    const el = document.getElementById("keyCountLabel");
-    if (el) el.textContent = `${n} key${n===1?"":"s"} stored`;
-    updateProviderLabel();
-  }
-  function syncSettings(){
-    HL.cfg.aiProvider = provider;
-    HL.cfg.aiBuildModel = document.getElementById("aiModelCustom").value.trim();
-    HL.ui.saveCfg();
-  }
-
-  function addMsg(role, content){ msgs.push({role, content}); renderMsgs(); }
-  function renderMsgs(){
-    const el = document.getElementById("aiMsgs");
-    el.innerHTML = msgs.map(m=>{
-      if (m.role === "system") return `<div class="msg system">${esc(m.content)}</div>`;
-      // render code blocks
-      const html = m.content.split(/```(?:lua|lua5.1|javascript|js|html)?\n?/)
-        .map((part, i)=> i % 2 ? `<pre style="background:var(--bg);padding:10px;border-radius:8px;overflow:auto;font-family:var(--font-mono);font-size:12px;white-space:pre">${esc(part.replace(/```$/,""))}</pre>` : esc(part))
-        .join("");
-      return `<div class="msg ${m.role}">${html}</div>`;
-    }).join("");
-    el.scrollTop = el.scrollHeight;
-  }
-
-  // ---------- request ----------
-  async function send(){
-    const input = document.getElementById("aiInput");
-    const text = input.value.trim();
-    if (!text) return;
-    if (!navigator.onLine && provider !== "ollama" && provider !== "lmstudio"){
-      addMsg("system", "you appear to be OFFLINE — AI providers need a connection (local Ollama/LM Studio still work)");
-    }
-    input.value = "";
-    addMsg("user", text);
-    const model = modelId();
-    const k = key();
-    if (!model){ addMsg("system", "pick a model first (or type a custom id)"); return; }
-    if (!k && provider !== "ollama" && provider !== "lmstudio"){
-      addMsg("system", "no API key for this provider — paste one in the Key field (BYOK: stored only on this device)"); return;
-    }
-    // context: include project code in build mode (and on request in talk)
-    let sys = mode === "build" ? SYS_BUILD : SYS_TALK;
-    let ctxMsgs = msgs.slice(-MAXCTX).map(m=>({role: m.role, content: m.content}));
-    if (mode === "build"){
-      const files = HL.fs.getTree().files;
-      const brief = Object.entries(files).slice(0,8).map(([p,c])=>`-- FILE: ${p} (current)\n${c.slice(0,2500)}`).join("\n\n");
-      ctxMsgs = [{role:"user", content:`Current project state:\n${brief}\n\n---\nTask: ${text}`}];
-    } else if (/project|my game|my code/i.test(text)){
-      const files = HL.fs.getTree().files;
-      ctxMsgs = [{role:"user", content:`(my current main.lua)\n${(files["main.lua"]||"").slice(0,3000)}\n\nQuestion: ${text}`}];
-    }
-    // thinking indicator
-    const think = document.createElement("div");
-    think.className = "msg assistant dotAnim";
-    think.textContent = mode === "build" ? "building" : "thinking";
-    document.getElementById("aiMsgs").appendChild(think);
-    document.getElementById("aiStatus").textContent = `calling ${activeProvider().name} ${model} …`;
-
-    try{
-      const p = activeProvider();
-      const req = p.buildReq(model, k, ctxMsgs, sys);
-      const res = await fetch(req.url, {
-        method: "POST",
-        headers: Object.assign({"Content-Type":"application/json"}, req.headers||{}),
-        body: JSON.stringify(req.body)
-      });
-      const j = await res.json().catch(()=>({}));
-      think.remove();
-      const out = req.parse ? req.parse(j) : {err:"no parser"};
-      if (out.err){ addMsg("assistant", `⚠ ${out.err}`); document.getElementById("aiStatus").textContent = "error — check key/model"; return; }
-      addMsg("assistant", out.text || "(empty response)");
-      document.getElementById("aiStatus").innerHTML = esc(`✓ ${activeProvider().name} • ${model}`);
-      if (mode === "build") await handleBuild(out.text);
-    }catch(e){
-      think.remove();
-      addMsg("assistant", `⚠ network error: ${e.message}. If you are offline, use the local Ollama/LM Studio providers.`);
-      document.getElementById("aiStatus").textContent = "network error";
-    }
-  }
-
-  // ---------- build mode: parse -- FILE: blocks, apply, run ----------
-  async function handleBuild(text){
-    if (!text) return;
-    const re = /--\s*FILE:\s*([^\n]+)\n([\s\S]*?)(?=\n--\s*FILE:|$)/g;
-    const blocks = [];
-    let m;
-    while ((m = re.exec(text)) !== null){
-      blocks.push({path: m[1].trim(), content: m[2].replace(/```/g,"").trim()+"\n"});
-    }
-    if (!blocks.length){
-      // maybe the model returned a plain ```lua block
-      const fence = text.match(/```(?:lua)?\n([\s\S]*?)```/);
-      if (fence && fence[1].trim()){
-        const inner = fence[1];
-        const fm = inner.match(/--\s*FILE:\s*([^\n]+)/);
-        const path = fm ? fm[1].trim() : "main.lua";
-        blocks.push({path, content: fm ? inner.replace(/--\s*FILE:[^\n]+/,"").trim()+"\n" : inner.trim()+"\n"});
-      }
-    }
-    if (!blocks.length){ addMsg("system", "no code blocks found — ask again, or copy manually"); return; }
-    lastPatch = blocks;
-    const lethal = HL.cfg.aiLethal;
-    const listTxt = blocks.map(b=>`  ${b.path} (${b.content.length}b)`).join("\n");
-    if (lethal){
-      applyPatch(blocks, false);
-      addMsg("system", `full access ON — wrote ${blocks.length} file(s) automatically:\n${listTxt}\nrunning…`);
-      HL.runtime.start();
-    } else {
-      addMsg("system", `Build proposes ${blocks.length} file(s):\n${listTxt}\n→ press "Apply patch" to write them + Run`);
-      document.getElementById("aiApplyBtn").style.display = "inline-block";
-    }
-  }
-
-  function applyPatch(blocks, andRun){
-    for (const b of blocks){
-      if (b.path.includes("..")) continue; // safety
-      HL.fs.write(b.path, b.content);
-    }
-    HL.fsui.render();
-    HL.ui.openFile("main.lua");
-    HL.ui.toast(`wrote ${blocks.length} file(s)`);
-    if (andRun) HL.runtime.start();
-  }
-
-  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-
-  return {init, setMode, updateKeyCount, msgs};
-})();
 
 /* ================= horizons-lite: app shell, tabs, settings, guide ================= */
 "use strict";
@@ -2477,7 +2137,7 @@ Rules: produce a COMPLETE runnable main.lua (and additional -- FILE: <path> bloc
 HL.cfg = {
   fontSize: 14, tabWidth: 4, autocomplete: true, autopair: true, symkeys: true,
   theme: "dark", fps: 60, canvasW: 800, canvasH: 600, printToConsole: false,
-  autosave: true, aiProvider: "gemini", aiMode: "talk", aiLethal: false,
+  autosave: true,
   aiBuildModel: "", keys: {}
 };
 (function loadCfg(){
@@ -2588,7 +2248,7 @@ HL.ui = (function(){
     const on = navigator.onLine;
     dot.className = on ? "on" : "off";
     label.textContent = on ? "online" : "offline";
-    if (!on) log("warn", "network offline — AI calls disabled (local Ollama still fine)");
+    if (!on) log("warn", "network offline — cloud features disabled");
   }
 
   // ---------- settings ----------
@@ -2603,8 +2263,6 @@ HL.ui = (function(){
     $("setCanvas").value = `${HL.cfg.canvasW}x${HL.cfg.canvasH}`;
     $("setPrint").checked = HL.cfg.printToConsole;
     $("setAutosave").checked = HL.cfg.autosave;
-    $("setAIProvider").innerHTML = HL.PROVIDERS.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
-    $("setAIProvider").value = HL.cfg.aiProvider;
     $("setAIMode").value = HL.cfg.aiMode;
     $("setAILethal").checked = HL.cfg.aiLethal;
     $("setAIBuildModel").value = HL.cfg.aiBuildModel;
@@ -2634,11 +2292,9 @@ HL.ui = (function(){
     };
     $("setPrint").onchange = e=>{ HL.cfg.printToConsole = e.target.checked; saveCfg(); };
     $("setAutosave").onchange = e=>{ HL.cfg.autosave = e.target.checked; saveCfg(); };
-    $("setAIProvider").onchange = e=>{ HL.cfg.aiProvider = e.target.value; saveCfg(); };
     $("setAIMode").onchange = e=>{ HL.cfg.aiMode = e.target.value; saveCfg(); };
     $("setAILethal").onchange = e=>{ HL.cfg.aiLethal = e.target.checked; saveCfg(); };
     $("setAIBuildModel").oninput = e=>{ HL.cfg.aiBuildModel = e.target.value; saveCfg(); };
-    $("openAIKeysBtn").onclick = ()=>{ openModal("aiModal"); HL.ai.updateKeyCount(); };
     $("exportProjectBtn").onclick = ()=>{
       const blob = HL.fs.exportBlob();
       const a = document.createElement("a");
@@ -2809,7 +2465,6 @@ HL.ui = (function(){
       if (e.target.closest("input,textarea,select") && e.key !== "F1") return;
       if ((e.ctrlKey||e.metaKey) && e.key === "Enter"){ e.preventDefault(); HL.runtime.start(); }
       if ((e.ctrlKey||e.metaKey) && e.key === "s"){ e.preventDefault(); saveActive(); toast("saved"); }
-      if ((e.ctrlKey||e.metaKey) && e.key === "i"){ e.preventDefault(); openModal("aiModal"); }
       if (e.key === "F1"){ e.preventDefault(); openModal("guideModal"); }
     });
   }
@@ -2842,7 +2497,6 @@ HL.ui = (function(){
     $("addTabBtn").onclick = ()=>{ HL.fsui.init(); document.getElementById("mkfileBtn").click(); };
     $("settingsBtn").onclick = ()=>{ applySettingsUI(); openModal("settingsModal"); };
     $("guideBtn").onclick = ()=>{ renderGuide(); openModal("guideModal"); };
-    $("aiBtn").onclick = ()=>{ openModal("aiModal"); };
     $("newProjectBtn").onclick = newProjectMenu;
     $("sidebarToggle").onclick = ()=> $("sidebar").classList.toggle("open");
     $("clearLogBtn").onclick = ()=>{ $("panel-console").innerHTML = ""; HL.runtime.resetErr(); };
@@ -2875,7 +2529,7 @@ HL.ui = (function(){
 
     // greeting
     log("sys", "horizons-lite — Lua 5.3 (Fengari) runtime ready. Project is saved in this browser (localStorage).");
-    log("sys", "F1 = guide • Ctrl+Enter = run • Ctrl+S = save • Ctrl+I = AI");
+    log("sys", "F1 = guide • Ctrl+Enter = run • Ctrl+S = save");
 
     // hide splash
     $("splash").style.display = "none";
@@ -2963,7 +2617,7 @@ end
 function love.update(dt)
   if love.keyboard.isDown("w") then p1y = p1y - 320*dt end
   if love.keyboard.isDown("s") then p1y = p1y + 320*dt end
-  -- simple AI follows the ball
+  -- simple enemy AI follows the ball
   if by < p2y + 40 then p2y = p2y - 300*dt end
   if by > p2y + 40 then p2y = p2y + 300*dt end
   p1y = math.max(0, math.min(H - padh, p1y))
@@ -3173,7 +2827,7 @@ end
 TPL.bounce = TPL.blank; // default project IS the bounce sample? no: blankProject is the sample
 
 // boot
-window.addEventListener("DOMContentLoaded", ()=>{ HL.ui.boot(); HL.ai.init(); });
+window.addEventListener("DOMContentLoaded", ()=>{ HL.ui.boot(); });
 
 </script>
 </body>

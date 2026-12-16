@@ -215,7 +215,7 @@ HL.COMPLETIONS = [];
 
 // --- guide content (rendered into guideModal) ---
 HL.GUIDE = [
-{t:"What is horizons-lite?", b:`<p>horizons-lite is a browser-native studio inspired by <b>CodeLove</b> — a real Android app that lets you build LÖVE games on a phone. horizons-lite keeps that philosophy: a <b>code-first</b> editor, a working preview, a console, and an AI assistant, but it runs anywhere (Android, desktop, tablet) because it is one self-contained HTML file with a real Lua interpreter (<a href="https://fengari.io" target="_blank" rel="noopener">Fengari</a>) built in. No install, no build server, works offline.</p>
+{t:"What is horizons-lite?", b:`<p>horizons-lite is a browser-native studio inspired by <b>CodeLove</b> — a real Android app that lets you build LÖVE games on a phone. horizons-lite keeps that philosophy: a <b>code-first</b> editor, a working preview, and a console, and it runs anywhere (Android, desktop, tablet) because it is one self-contained HTML file with a real Lua interpreter (<a href="https://fengari.io" target="_blank" rel="noopener">Fengari</a>) built in. No install, no build server, works offline.</p>
 <p>The game code you write here is <b>real LÖVE code</b> — the same <code>love.load / love.update / love.draw</code> structure that runs on desktop LÖVE 11.5 and in CodeLove's Android runtime. The preview implements the core 2D API on a canvas so most beginner-to-intermediate games run identically.</p>`},
 {t:"The three callbacks that run everything", b:`<p>A LÖVE game is just a Lua file that defines functions that the engine calls. You don't write a main loop — the engine does, and calls your hooks:</p>
 <pre>function love.load()      -- runs ONCE at startup
@@ -297,63 +297,3 @@ ping:play()</pre>
 // --- API reference quick list (module pick) ---
 HL.API_TABS = true;
 
-// --- AI providers ---
-HL.PROVIDERS = [
- {id:"gemini", name:"Google Gemini", url:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
-  models:[{id:"gemini-2.0-flash",name:"Gemini 2.0 Flash (free tier)"},{id:"gemini-2.0-flash-lite",name:"Gemini 2.0 Flash-Lite (free tier)"},{id:"gemini-1.5-flash",name:"Gemini 1.5 Flash (free tier)"},{id:"gemini-1.5-flash-8b",name:"Gemini 1.5 Flash-8B (free tier)"},{id:"gemini-1.5-pro",name:"Gemini 1.5 Pro"}], custom:true,
-  doc:"Get a key at aistudio.google.com → Get API key. Free tier with rate limits.",
-  buildReq:(model,key,messages,sys)=>({
-    url:`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-    body:{system_instruction:{parts:[{text:sys}]},contents:messages.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}))},
-    parse:(j)=>{
-      try{ const c=j.candidates[0].content.parts.map(p=>p.text||"").join(""); return {text:c}; }catch(e){ return {err:(j.error&&j.error.message)||JSON.stringify(j).slice(0,200)}; }
-    }})},
- {id:"glm", name:"Z.ai GLM", url:"https://api.z.ai/api/paas/v4/chat/completions",
-  models:[{id:"glm-4.5-air",name:"GLM-4.5-Air (free-ish)"},{id:"glm-4-flash",name:"GLM-4-Flash (free)"},{id:"glm-4-flashx",name:"GLM-4-FlashX (free)"},{id:"glm-4.5-flash",name:"GLM-4.5-Flash (free)"}], custom:true,
-  doc:"BigModel open platform key (Z.ai). glm-4-flash family has free tiers.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"https://api.z.ai/api/paas/v4/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-    body:{model,messages:[{role:"system",content:sys},...messages],temperature:0.6},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})},
- {id:"openrouter", name:"OpenRouter (free models)", url:"https://openrouter.ai/api/v1/chat/completions",
-  models:[{id:"meta-llama/llama-3.3-70b-instruct:free",name:"Llama 3.3 70B (free)"},{id:"google/gemini-2.0-flash-exp:free",name:"Gemini 2.0 Flash Exp (free)"},{id:"deepseek/deepseek-chat-v3.1:free",name:"DeepSeek V3.1 (free)"},{id:"qwen/qwen-2.5-72b-instruct:free",name:"Qwen 2.5 72B (free)"},{id:"mistralai/mistral-7b-instruct:free",name:"Mistral 7B (free)"},{id:"nvidia/nemoh:",name:"—"}], custom:true,
-  doc:"openrouter.ai key. Only :free models cost nothing.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"https://openrouter.ai/api/v1/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-    body:{model,messages:[{role:"system",content:sys},...messages]},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})},
- {id:"groq", name:"Groq (free tier)", url:"https://api.groq.com/openai/v1/chat/completions",
-  models:[{id:"llama-3.3-70b-versatile",name:"Llama 3.3 70B Versatile"},{id:"llama-3.1-8b-instant",name:"Llama 3.1 8B Instant"},{id:"gemma2-9b-it",name:"Gemma2 9B"}], custom:true,
-  doc:"console.groq.com — generous free tier.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"https://api.groq.com/openai/v1/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-    body:{model,messages:[{role:"system",content:sys},...messages],temperature:0.6},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})},
- {id:"ollama", name:"Ollama (local, free)", url:"http://localhost:11434/api/chat",
-  models:[{id:"qwen2.5:7b",name:"Qwen 2.5 7B"},{id:"llama3.2:3b",name:"Llama 3.2 3B"},{id:"gemma3:4b",name:"Gemma3 4B"},{id:"phi4-mini",name:"Phi-4 Mini"}], custom:true,
-  doc:"Run Ollama on your machine/Android (Termux). Free forever, offline.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"http://localhost:11434/api/chat",
-    body:{model,messages:[{role:"system",content:sys},...messages],stream:false},
-    parse:(j)=>{ try{ return {text:j.message.content}; }catch(e){ return {err:"is Ollama running?"}; } }})},
- {id:"lmstudio", name:"LM Studio (local, free)", url:"http://localhost:1234/v1/chat/completions",
-  models:[{id:"qwen2.5-7b-instruct",name:"server model"}], custom:true,
-  doc:"LM Studio local server, OpenAI-compatible on port 1234.",
-  buildReq:(model,key,messages,sys)=>({
-    url:"http://localhost:1234/v1/chat/completions",
-    headers:{"Content-Type":"application/json"},
-    body:{model,messages:[{role:"system",content:sys},...messages]},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:"is LM Studio server on?"}; } }})},
- {id:"openai-compatible", name:"Custom OpenAI-compatible endpoint", url:"",
-  models:[{id:"",name:"type model id below"}], custom:true,
-  doc:"Any OpenAI-style /chat/completions API (Together, Mistral, local…). Set base URL + key.",
-  buildReq:(model,key,messages,sys)=>({
-    url:(HL.cfg.baseURL||"https://api.openai.com/v1")+"/chat/completions",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+(key||"none")},
-    body:{model,messages:[{role:"system",content:sys},...messages]},
-    parse:(j)=>{ try{ return {text:j.choices[0].message.content}; }catch(e){ return {err:(j.error&&j.error.message)||"bad response"}; } }})}
-];
-HL.PROVIDERS[2].models.pop(); // drop placeholder nvidia

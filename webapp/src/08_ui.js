@@ -4,7 +4,7 @@
 HL.cfg = {
   fontSize: 14, tabWidth: 4, autocomplete: true, autopair: true, symkeys: true,
   theme: "dark", fps: 60, canvasW: 800, canvasH: 600, printToConsole: false,
-  autosave: true, aiProvider: "gemini", aiMode: "talk", aiLethal: false,
+  autosave: true,
   aiBuildModel: "", keys: {}
 };
 (function loadCfg(){
@@ -115,7 +115,6 @@ HL.ui = (function(){
     const on = navigator.onLine;
     dot.className = on ? "on" : "off";
     label.textContent = on ? "online" : "offline";
-    if (!on) log("warn", "network offline — AI calls disabled (local Ollama still fine)");
   }
 
   // ---------- settings ----------
@@ -130,8 +129,6 @@ HL.ui = (function(){
     $("setCanvas").value = `${HL.cfg.canvasW}x${HL.cfg.canvasH}`;
     $("setPrint").checked = HL.cfg.printToConsole;
     $("setAutosave").checked = HL.cfg.autosave;
-    $("setAIProvider").innerHTML = HL.PROVIDERS.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
-    $("setAIProvider").value = HL.cfg.aiProvider;
     $("setAIMode").value = HL.cfg.aiMode;
     $("setAILethal").checked = HL.cfg.aiLethal;
     $("setAIBuildModel").value = HL.cfg.aiBuildModel;
@@ -161,11 +158,9 @@ HL.ui = (function(){
     };
     $("setPrint").onchange = e=>{ HL.cfg.printToConsole = e.target.checked; saveCfg(); };
     $("setAutosave").onchange = e=>{ HL.cfg.autosave = e.target.checked; saveCfg(); };
-    $("setAIProvider").onchange = e=>{ HL.cfg.aiProvider = e.target.value; saveCfg(); };
     $("setAIMode").onchange = e=>{ HL.cfg.aiMode = e.target.value; saveCfg(); };
     $("setAILethal").onchange = e=>{ HL.cfg.aiLethal = e.target.checked; saveCfg(); };
     $("setAIBuildModel").oninput = e=>{ HL.cfg.aiBuildModel = e.target.value; saveCfg(); };
-    $("openAIKeysBtn").onclick = ()=>{ openModal("aiModal"); HL.ai.updateKeyCount(); };
     $("exportProjectBtn").onclick = ()=>{
       const blob = HL.fs.exportBlob();
       const a = document.createElement("a");
@@ -336,7 +331,6 @@ HL.ui = (function(){
       if (e.target.closest("input,textarea,select") && e.key !== "F1") return;
       if ((e.ctrlKey||e.metaKey) && e.key === "Enter"){ e.preventDefault(); HL.runtime.start(); }
       if ((e.ctrlKey||e.metaKey) && e.key === "s"){ e.preventDefault(); saveActive(); toast("saved"); }
-      if ((e.ctrlKey||e.metaKey) && e.key === "i"){ e.preventDefault(); openModal("aiModal"); }
       if (e.key === "F1"){ e.preventDefault(); openModal("guideModal"); }
     });
   }
@@ -369,7 +363,6 @@ HL.ui = (function(){
     $("addTabBtn").onclick = ()=>{ HL.fsui.init(); document.getElementById("mkfileBtn").click(); };
     $("settingsBtn").onclick = ()=>{ applySettingsUI(); openModal("settingsModal"); };
     $("guideBtn").onclick = ()=>{ renderGuide(); openModal("guideModal"); };
-    $("aiBtn").onclick = ()=>{ openModal("aiModal"); };
     $("newProjectBtn").onclick = newProjectMenu;
     $("sidebarToggle").onclick = ()=> $("sidebar").classList.toggle("open");
     $("clearLogBtn").onclick = ()=>{ $("panel-console").innerHTML = ""; HL.runtime.resetErr(); };
@@ -402,7 +395,7 @@ HL.ui = (function(){
 
     // greeting
     log("sys", "horizons-lite — Lua 5.3 (Fengari) runtime ready. Project is saved in this browser (localStorage).");
-    log("sys", "F1 = guide • Ctrl+Enter = run • Ctrl+S = save • Ctrl+I = AI");
+    log("sys", "F1 = guide • Ctrl+Enter = run • Ctrl+S = save");
 
     // hide splash
     $("splash").style.display = "none";
@@ -490,7 +483,7 @@ end
 function love.update(dt)
   if love.keyboard.isDown("w") then p1y = p1y - 320*dt end
   if love.keyboard.isDown("s") then p1y = p1y + 320*dt end
-  -- simple AI follows the ball
+  -- simple enemy AI follows the ball
   if by < p2y + 40 then p2y = p2y - 300*dt end
   if by > p2y + 40 then p2y = p2y + 300*dt end
   p1y = math.max(0, math.min(H - padh, p1y))
@@ -700,4 +693,4 @@ end
 TPL.bounce = TPL.blank; // default project IS the bounce sample? no: blankProject is the sample
 
 // boot
-window.addEventListener("DOMContentLoaded", ()=>{ HL.ui.boot(); HL.ai.init(); });
+window.addEventListener("DOMContentLoaded", ()=>{ HL.ui.boot(); });
