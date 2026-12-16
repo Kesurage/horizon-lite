@@ -144,6 +144,13 @@ final class HorizonsKit {
             android.graphics.RectF rf = r instanceof android.graphics.RectF
                 ? (android.graphics.RectF) r
                 : new android.graphics.RectF((android.graphics.Rect) r);
+            // UI patch: clamp the radius to half the SHORTER side, like
+            // PlateDrawable.rebuild() does. A 10dp radius on a panel that
+            // is shorter or narrower than 20dp otherwise produces
+            // self-intersecting corner arcs — the wobbly, misaligned panel
+            // edges seen on thin rows and pills.
+            float clamp = Math.min(rf.width(), rf.height()) / 2f;
+            if (rad > clamp && clamp > 0f) rad = clamp;
             android.graphics.Path path = new android.graphics.Path();
             path.addRoundRect(rf, rad, rad, android.graphics.Path.Direction.CW);
             return path;
@@ -256,6 +263,13 @@ final class HorizonsKit {
         final Paint bevelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint bracketPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Path path;
+        // UI patch: the chamfer actually used by rebuild() for THIS bounds.
+        // draw()'s bevel lines used the raw chamfer while rebuild() clamps
+        // it against the panel size — on small panels the lines started
+        // outside the corner arcs and crossed the border curve ("panel
+        // lines a bit off"). Keep the applied value here so every stroke
+        // follows the same corner geometry as the path.
+        float chamferApplied;
 
         PlateDrawable(int fill, float chamferDp, boolean border, boolean brackets) {
             this.fill = fill;
@@ -277,6 +291,7 @@ final class HorizonsKit {
             if (b.width() <= 0 || b.height() <= 0) return; // not laid out yet
             path = new Path();
             float c = Math.min(chamfer, Math.min(b.width(), b.height()) / 2.5f);
+            chamferApplied = c;
             path.moveTo(b.left + c, b.top);
             path.lineTo(b.right - c, b.top);
             path.lineTo(b.right, b.top + c);
@@ -307,11 +322,11 @@ final class HorizonsKit {
                     int save = canvas.save();
                     canvas.clipPath(path);
                     bevelPaint.setColor(mix(fill, Color.WHITE, 0.22f));
-                    canvas.drawLine(b.left + chamfer, b.top + dp(0.5f),
-                        b.right - chamfer, b.top + dp(0.5f), bevelPaint);
+                    canvas.drawLine(b.left + chamferApplied, b.top + dp(0.5f),
+                        b.right - chamferApplied, b.top + dp(0.5f), bevelPaint);
                     bevelPaint.setColor(mix(fill, Color.BLACK, 0.30f));
-                    canvas.drawLine(b.left + chamfer, b.bottom - dp(0.5f),
-                        b.right - chamfer, b.bottom - dp(0.5f), bevelPaint);
+                    canvas.drawLine(b.left + chamferApplied, b.bottom - dp(0.5f),
+                        b.right - chamferApplied, b.bottom - dp(0.5f), bevelPaint);
                     canvas.restoreToCount(save);
                 }
                 if (brackets) drawBrackets(canvas, b);

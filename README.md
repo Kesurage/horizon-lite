@@ -2,7 +2,7 @@
 
 **A native Lua & LÖVE game studio for Android — inspired by CodeLove, built for one open-world game.**
 
-> credits to CodeLove by joa-no (GPL-3.0),  as a fork of our own work.
+> Base: CodeLove by joa-no (GPL-3.0), as a fork of our own work — GPL-3.0 grants the right to use and modify the code, so no separate permission is needed.
 > Runs LÖVE 12.0-dev (zlib; pinned 2026-12-10, tracks upstream main) via the love-android native runtime. Not affiliated with the LÖVE project, Defold, or CodeLove.
 
 Horizon-Lite is a complete code-first game studio that runs entirely on your
@@ -64,7 +64,8 @@ runtime details.
 ## Credits
 
 Horizon-Lite is a continuation of the CodeLove 1.3.0 codebase (GPL-3.0, by
-joa-no), used with permission as a continuation of our own work. The engine
+joa-no); GPL-3.0 grants the right to use and modify it, so no separate
+permission is needed. The engine
 that runs games is LÖVE (love2d.org). The file editor is Sora (rosemoe).
 Full attributions: `ATTRIBUTIONS.md`, `LICENSE`, `LICENSING.md`.
 

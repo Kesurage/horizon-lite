@@ -1,33 +1,63 @@
 # Release notes & signing
 
-## v0.3.1 (interface polish)
+## v1.0.1 (preview stability + repo fixes)
 
-- Run/preview auto-saves every dirty tab silently — no more save prompt on play
-- Settings: update-check row and all GitHub/Discord links removed; footer is
-  licenses + version only
-- App icon replaced with the original Horizon-Lite logo (adaptive + legacy
-  launchers, in-app brand logo); SAF documents icon follows
-- Interface: dialog enter/exit animations app-wide, press-feedback scale on
-  header buttons, warm-paper bright theme matching the amber HUD
+- Preview: a tap on the engine's blue error screen no longer crashes the
+  app — the SDL message-box that used to park the runtime thread is
+  auto-answered, and the error dialog's BACK TO EDITOR returns through the
+  same guarded path as the console capsule
+- Docs: signing key labeled as a CI test key with the official-release path
+  (private keystore + GitHub Actions Secrets) documented; stale
+  permission-language removed — GPL-3.0 grants use and modification
+- UI: panel corner geometry — bevel lines now follow the clamped chamfer,
+  and sheet-panel radii clamp to half the shorter side (no self-intersecting
+  arcs on thin rows)
 
-## v0.1.0-horizons (first horizon-lite build)
+## v1.0.0 (first public build)
 
-Based on CodeLove 1.3.0 (commit 610587b) with:
+LÖVE game studio for Android: Lua editor, project manager, runtime with
+console and diagnostics, plugin workshop with offline CHECK, and offline
+APK export. Details in the README.
 
-- horizons framework + Don't-Starve-like starter game template
-- typed new-file creation with auto-structure
-- new identity: `com.kesurage.horizonslite` (installs alongside CodeLove)
+## Signing key (read this first)
 
-## Signing
+`signing/horizons-release.jks` is a **CI test key, not a production release
+key**. It is committed on purpose so every CI build produces the same
+signature and can install over previous CI builds — nothing more. It is
+public, it is NOT safe for any official distribution, and it should be
+treated as a debug key:
 
-`signing/horizons-release.jks` is the release key for this personal project
-(PKCS12, alias `horizons`, store/key password `horizonslite2026` — same values
-live in `.github/workflows/build-apk.yml`). It is committed ON PURPOSE so every
-CI build produces the same signature and updates install over each other.
+- Anyone with repo access can build an identically-signed APK. That is fine
+  for a test channel and unacceptable for an official one.
+- Never ship an app-store or official GitHub release signed with this key.
 
-The certificate is valid **until 2056 (30 years)** — beyond the 25-year floor
-Google requires so updates keep installing on old and new Android alike.
-Every release APK is signed with all three schemes:
+**Before any official release** (GitHub official builds, app stores):
+
+1. Generate a private keystore locally — never commit it:
+
+   ```bash
+   keytool -genkeypair -keystore horizon-release-prod.jks \
+     -alias horizons -keyalg RSA -keysize 4096 \
+     -validity 10950 -storetype PKCS12   # ~30 years
+   ```
+
+2. Store its four values as GitHub Actions Secrets on the repo
+   (Settings → Secrets and variables → Actions):
+   `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`,
+   `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` (store file as a secret file
+   or base64-decode it into the workflow — never push the .jks).
+3. Point the workflow's signing env at the secrets instead of the committed
+   key, and label the resulting builds as official.
+
+The v1/v2/v3 signature schemes and their verification stay exactly as they
+are — only the key material changes when you go official.
+
+## Signing details (current CI/test channel)
+
+PKCS12, alias `horizons`, password `horizonslite2026` — same values live in
+`.github/workflows/build-apk.yml`. Certificate valid until 2056 (30 years),
+above the 25-year floor Google requires. Every CI APK is signed with all
+three schemes:
 
 - **v1 (JAR signing)** — Android 6.0 and older (API < 24)
 - **v2 (APK Signature Scheme v2)** — Android 7.0+
@@ -40,20 +70,13 @@ and device-tied, not needed for installs.)
 Per-game identities exported on device (`GameSigningKeyStore`) use the same
 rules: 30-year certificates, v1+v2+v3, verified after signing.
 
-Consequences: anyone with repo access can build a signed horizon-lite APK.
-If you ever want private signing, delete the keystore, generate a new one
-(for example
-`keytool -genkeypair -keystore horizons-release.jks -alias horizons -keyalg RSA -keysize 4096 -validity 10950 -storetype PKCS12`
-— 10950 days ≈ 30 years) and move the four `CODELOVE_RELEASE_*` values into
-GitHub Actions secrets.
-
 ## Update channel
 
 The in-app updater checks GitHub Releases of `Kesurage/horizon-lite`
 (latest release → APK download). Publish updates by tagging:
 
 ```bash
-git tag v0.1.1 && git push origin v0.1.1   # CI builds + attaches the APK
+git tag v1.0.2 && git push origin v1.0.2   # CI builds + attaches the APK
 ```
 
 Bump `app.version_code` / `app.version_name` in `gradle.properties` first

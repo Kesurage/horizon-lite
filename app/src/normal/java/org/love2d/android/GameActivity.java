@@ -823,7 +823,12 @@ public class GameActivity extends SDLActivity {
         back.setAllCaps(false);
         back.setOnClickListener(v -> {
             dialog.dismiss();
-            finish();
+            // PATCH 6: returnToEditor() (not bare finish()): it reorders the
+            // editor Activity to the front the same way the console's
+            // back-to-editor capsule does, and its guards reject a second
+            // exit while one is in flight. Bare finish() here is also what
+            // used to race the (now removed) parked-SDL-thread trap.
+            returnToEditor();
         });
         android.widget.LinearLayout.LayoutParams bLp2 =
                 new android.widget.LinearLayout.LayoutParams(-2, -2);
@@ -982,6 +987,39 @@ public class GameActivity extends SDLActivity {
      * side. Also a view-level catch: after finish() Android can still deliver
      * a few in-flight events; they are swallowed the same way.
      */
+    /**
+     * PATCH 6 (user: "preview crashes after a touch — this time just worse"):
+     * the real crash is NOT a touch reaching freed JNI state. On a game
+     * error LÖVE keeps running its blue error screen, and a TAP there makes
+     * love.window.showMessageBox park the SDL main thread inside a blocking
+     * messageboxSelection.wait() (SDLActivity.messageboxShowMessageBox).
+     * Our error dialog's BACK TO EDITOR / finish() then tears the runtime
+     * down while that thread is parked mid-dialog → SIGSEGV, the Android
+     * "app error" notification. Every dispatchTouchEvent guard sits ABOVE
+     * this trap, so none of them could ever help — that's why each patch
+     * made it "worse": more dialogs stacked on a parked thread.
+     * The fix: this preview runtime never opens SDL's dialog at all — the
+     * first button ("OK" in love's quit confirmation, "OK"/"Cancel" pair)
+     * is answered instantly, so the runtime loop continues normally and
+     * clean finish() paths work. The message text is still captured in the
+     * console (maybeShowRuntimeError already reads it from the run log).
+     */
+    @Override
+    public int messageboxShowMessageBox(
+            final int flags,
+            final String title,
+            final String message,
+            final int[] buttonFlags,
+            final int[] buttonIds,
+            final String[] buttonTexts,
+            final int[] colors) {
+        Log.d(TAG, "SDL message box auto-answered (preview runtime): " + title);
+        // First button id: LÖVE's error screen uses {"OK", "Cancel"} with
+        // OK = button id 1 ( quits) — returning it unblocks love's loop
+        // immediately, no dialog, no parked thread, no teardown race.
+        return buttonIds != null && buttonIds.length > 0 ? buttonIds[0] : 1;
+    }
+
     private boolean nativeInputClosed() {
         if (restartingRuntime || leavingRuntime || isFinishing() || isDestroyed()) return true;
         try {
