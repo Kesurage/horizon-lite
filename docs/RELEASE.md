@@ -1,33 +1,117 @@
 # Release notes & signing
 
-## v0.1.0-horizons (first horizons-lite build)
+## v1.0.3 (preview/run system ported from original CodeLove)
 
-Based on CodeLove 1.3.0 (commit 610587b) with:
+- The preview/run system is now the ORIGINAL CodeLove's, taken from the
+  upstream repo (engine pins already identical: love 792690b, megasource
+  5118c13): GameActivity is upstream's file with only these deltas —
+  always-on pure-Java log capture, the live Lua-error dialog, notch-safe
+  button insets. All the accumulated touch guards, the SDL message-box
+  auto-answer and the v1.0.2 allow-recreate meta are REMOVED; that meta
+  was the remaining crash: it made SDL re-run love main() in the same
+  process with stale native/Lua state (SIGSEGV). Upstream's flow — gate
+  `System.exit(0)` kills the runtime process, Android relaunches
+  GameActivity fresh — is the user-confirmed-stable behavior
+- Terminal / live error handlers: the console poller is armed at runtime
+  start and keeps capturing (stdout+stderr, full Lua traces) with the
+  console closed; errors surface once per run in a dialog with the
+  file:line extracted, selectable full trace and COPY / BACK TO EDITOR
+- Editor terminal auto-scroll and the v1.0.2 cold-start fixes (themed
+  first frame, SAF restore off the main thread) are retained
 
-- horizons framework + Don't-Starve-like starter game template
-- typed new-file creation with auto-structure
-- BYOK AI assistant (DeepSeek, Gemini, GLM, OpenRouter, Ollama, custom) with
-  Talk / Build modes and agent file writes ("full access")
-- new identity: `com.kesurage.horizonslite` (installs alongside CodeLove)
+## v1.0.2 (preview relaunch fix, live logs, terminal, cold start)
 
-## Signing
+- Preview no longer dies on the SECOND run with no error on screen: SDL3's
+  re-creation gate used to `System.exit(0)` the whole runtime process
+  (`mSDLMainFinished`/`run_count` are process-static and never reset, and
+  the normal flavor never declared `SDL_ANDROID_ALLOW_RECREATE_ACTIVITY`).
+  The manifest now allows in-process recreation, and stale flags no longer
+  swallow taps at the start of a new preview
+- Live error handlers / run-log capture work with the in-game console
+  closed too — the log poller now runs from runtime start in both states
+- Terminal: new lines auto-scroll into view (they used to land below the
+  fold and the panel looked dead) and the buffer is capped at 200 lines
+- Cold start: the saved theme color is painted before the heavy UI is
+  built (no black flash swallowing the light theme) and the SAF project
+  restore moved off the main thread (the "takes some time to open" lag)
 
-`signing/horizons-release.jks` is the release key for this personal project
-(PKCS12, alias `horizons`, store/key password `horizonslite2026` — same values
-live in `.github/workflows/build-apk.yml`). It is committed ON PURPOSE so every
-CI build produces the same signature and updates install over each other.
+## v1.0.1 (preview stability + repo fixes)
 
-Consequences: anyone with repo access can build a signed horizons-lite APK.
-If you ever want private signing, delete the keystore, generate a new one,
-and move the four `CODELOVE_RELEASE_*` values into GitHub Actions secrets.
+- Preview: a tap on the engine's blue error screen no longer crashes the
+  app — the SDL message-box that used to park the runtime thread is
+  auto-answered, and the error dialog's BACK TO EDITOR returns through the
+  same guarded path as the console capsule
+- Docs: signing key labeled as a CI test key with the official-release path
+  (private keystore + GitHub Actions Secrets) documented; stale
+  permission-language removed — GPL-3.0 grants use and modification
+- UI: panel corner geometry — bevel lines now follow the clamped chamfer,
+  and sheet-panel radii clamp to half the shorter side (no self-intersecting
+  arcs on thin rows)
+
+## v1.0.0 (first public build)
+
+LÖVE game studio for Android: Lua editor, project manager, runtime with
+console and diagnostics, plugin workshop with offline CHECK, and offline
+APK export. Details in the README.
+
+## Signing key (read this first)
+
+`signing/horizons-release.jks` is a **CI test key, not a production release
+key**. It is committed on purpose so every CI build produces the same
+signature and can install over previous CI builds — nothing more. It is
+public, it is NOT safe for any official distribution, and it should be
+treated as a debug key:
+
+- Anyone with repo access can build an identically-signed APK. That is fine
+  for a test channel and unacceptable for an official one.
+- Never ship an app-store or official GitHub release signed with this key.
+
+**Before any official release** (GitHub official builds, app stores):
+
+1. Generate a private keystore locally — never commit it:
+
+   ```bash
+   keytool -genkeypair -keystore horizon-release-prod.jks \
+     -alias horizons -keyalg RSA -keysize 4096 \
+     -validity 10950 -storetype PKCS12   # ~30 years
+   ```
+
+2. Store its four values as GitHub Actions Secrets on the repo
+   (Settings → Secrets and variables → Actions):
+   `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`,
+   `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` (store file as a secret file
+   or base64-decode it into the workflow — never push the .jks).
+3. Point the workflow's signing env at the secrets instead of the committed
+   key, and label the resulting builds as official.
+
+The v1/v2/v3 signature schemes and their verification stay exactly as they
+are — only the key material changes when you go official.
+
+## Signing details (current CI/test channel)
+
+PKCS12, alias `horizons`, password `horizonslite2026` — same values live in
+`.github/workflows/build-apk.yml`. Certificate valid until 2056 (30 years),
+above the 25-year floor Google requires. Every CI APK is signed with all
+three schemes:
+
+- **v1 (JAR signing)** — Android 6.0 and older (API < 24)
+- **v2 (APK Signature Scheme v2)** — Android 7.0+
+- **v3 (APK Signature Scheme v3)** — Android 9.0+, enables key rotation
+
+CI enforces this: `apksigner verify --verbose` must show v1+v2+v3 before the
+APK is uploaded or attached to a release. (v4 is skipped: it is incremental
+and device-tied, not needed for installs.)
+
+Per-game identities exported on device (`GameSigningKeyStore`) use the same
+rules: 30-year certificates, v1+v2+v3, verified after signing.
 
 ## Update channel
 
-The in-app updater checks GitHub Releases of `Kesurage/horizons-lite`
+The in-app updater checks GitHub Releases of `Kesurage/horizon-lite`
 (latest release → APK download). Publish updates by tagging:
 
 ```bash
-git tag v0.1.1 && git push origin v0.1.1   # CI builds + attaches the APK
+git tag v1.0.2 && git push origin v1.0.2   # CI builds + attaches the APK
 ```
 
 Bump `app.version_code` / `app.version_name` in `gradle.properties` first

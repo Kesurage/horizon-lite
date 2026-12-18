@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OLED-smooth: every panel fades/slides in instead of popping -->
+    <style name="HorizonDialogAnim">
+        <item name="android:windowEnterAnimation">@anim/horizon_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/horizon_dialog_out</item>
+    </style>
+</resources>

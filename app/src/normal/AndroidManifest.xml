@@ -9,6 +9,15 @@
         android:roundIcon="@mipmap/codelove_icon"
         tools:replace="android:icon">
 
+        <!-- v1.0.3: NO SDL_ENV.SDL_ANDROID_ALLOW_RECREATE_ACTIVITY here —
+             deliberately matched to the original CodeLove. Allowing
+             recreation made SDL re-run love main() in the SAME process
+             with stale native/Lua state → SIGSEGV. Without the meta,
+             SDL3's re-creation gate does System.exit(0), the runtime
+             process dies, and Android relaunches GameActivity in a
+             FRESH process (the original's preview/run behavior: a
+             brief black flash on the second run, then it runs clean).
+             The user-confirmed-stable path, unchanged from upstream. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

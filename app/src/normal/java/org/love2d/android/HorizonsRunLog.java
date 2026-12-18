@@ -1,0 +1,223 @@
+package org.love2d.android;
+
+import android.app.Activity;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Offline terminal run-log handler — deterministic, no network, no editor
+ * input lock. When a preview run happens, it captures the runtime log
+ * (LÖVE error traces and print() output), extracts detailed findings
+ * (file, line, message, severity, trace context, a quick-fix hint),
+ * writes a full report under terminal_log/, and prints the detailed lines
+ * in the editor terminal panel.
+ */
+final class HorizonsRunLog {
+    private HorizonsRunLog() {}
+
+    /** Toggle state, persisted like the other editor settings. */
+    private static final String PREFS = "horizons_run_log";
+    static final String PREF_ENABLED = "enabled";
+
+    static boolean isEnabled(Activity a) {
+        return a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+            .getBoolean(PREF_ENABLED, false);
+    }
+
+    static void setEnabled(Activity a, boolean on) {
+        a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+            .edit().putBoolean(PREF_ENABLED, on).apply();
+    }
+
+    // ---------------------------------------------------------------- run-log handoff
+
+    /** Last captured runtime output from the standalone preview process.
+     *  GameActivity keeps this fresh on every console poll while it runs;
+     *  the editor picks it up after the run ends. */
+    private static volatile String lastRunLog = "";
+    private static volatile long lastRunAt = 0;
+
+    /** Called by GameActivity's console poller with the current snapshot. */
+    static void recordRunLog(String snapshot) {
+        if (snapshot == null) return;
+        lastRunLog = snapshot;
+        lastRunAt = System.currentTimeMillis();
+    }
+
+    /** True when a run log exists AND is recent (within 15 min of capture). */
+    static boolean hasRecentRunLog() {
+        return lastRunAt > 0
+            && System.currentTimeMillis() - lastRunAt < 15L * 60L * 1000L;
+    }
+
+    static String lastRunLog() {
+        return lastRunLog;
+    }
+
+    // ---------------------------------------------------------------- analysis
+
+    interface Host {
+        Activity activity();
+        File projectRoot();
+        String readFile(String relPath);
+        void writeFile(String relPath, String content);
+        void terminalLog(String line, int color);
+        void badge(String text);
+        void setInputEnabled(boolean enabled);
+        void runPreview();
+    }
+
+    /** Entry from the terminal toggle when no fresh run log exists yet:
+     *  the offline handler asks to start the preview first. */
+    static void offlineStartFlow(final Host host) {
+        host.terminalLog("[logs] no preview run captured yet — starting the preview for a live log …",
+            Workspace.SHEET_GOLD);
+        host.badge("LOGS ARM");
+        host.runPreview();
+        // The log lands when the user returns from the runtime; the editor
+        // resume hook (Workspace.onHostResume) re-invokes maybeAnalyze().
+    }
+
+    /** Called after a preview returns (resume hook) when the handler is ON. */
+    static void maybeAnalyze(final Host host) {
+        if (!isEnabled(host.activity())) return;
+        if (!hasRecentRunLog()) return;
+        analyze(host, lastRunLog());
+    }
+
+    /** One pass: scan the run log deterministically → detailed report →
+     *  terminal lines. No model call, no input lock (patch 1). */
+    static void analyze(final Host host, final String runLog) {
+        final Activity activity = host.activity();
+        host.badge("LOGS …");
+        host.terminalLog("[logs] preview log captured (" + runLog.length()
+            + " chars) — offline detailed scan …", Workspace.SHEET_GOLD);
+
+        new Thread(() -> {
+            try {
+                String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+                    .format(new Date());
+                StringBuilder report = new StringBuilder();
+                report.append("# Terminal log report — ").append(stamp).append('\n');
+                report.append("Mode: offline · deterministic (no model)\n\n");
+
+                // detailed findings: file, line, message + severity + hint
+                List<String[]> findings = scanFindings(runLog);
+                report.append("## Detailed log findings\n\n");
+                if (findings.isEmpty()) {
+                    report.append("- no error patterns detected in the run log\n");
+                } else {
+                    for (String[] f : findings) {
+                        // f = {file, line, message, severity, hint}
+                        report.append("- `").append(f[0]).append(":").append(f[1])
+                            .append("` [").append(f[3]).append("] ")
+                            .append(f[2]).append('\n');
+                        if (f[4] != null && !f[4].isEmpty()) {
+                            report.append("  ↳ fix: ").append(f[4]).append('\n');
+                        }
+                    }
+                }
+                report.append('\n');
+
+                // the full run log rides along so nothing is lost
+                report.append("## Full run log\n\n```text\n")
+                    .append(runLog).append("\n```\n");
+
+                String rel = "terminal_log/report-" + stamp + ".md";
+                host.writeFile(rel, report.toString());
+                final int issues = findings.size();
+                final List<String[]> printed = findings;
+                activity.runOnUiThread(() -> {
+                    host.terminalLog("[logs] detailed report shipped → " + rel, Workspace.SHEET_GOLD);
+                    for (String[] f : printed) {
+                        host.terminalLog("[logs] " + f[0] + ":" + f[1]
+                            + " [" + f[3] + "] " + f[2],
+                            "ERROR".equals(f[3]) ? Workspace.COLOR_DANGER : Workspace.SHEET_GOLD);
+                        if (f[4] != null && !f[4].isEmpty()) {
+                            host.terminalLog("[logs]   ↳ fix: " + f[4], Workspace.COLOR_MUTED);
+                        }
+                    }
+                    host.terminalLog(issues == 0
+                        ? "[logs] no engine errors this run — log archived."
+                        : "[logs] " + issues + " error trace(s) found — see report.",
+                        issues == 0 ? Workspace.COLOR_IMAGE : Workspace.COLOR_DANGER);
+                    host.badge("EXIT 0");
+                });
+            } catch (Exception e) {
+                final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                activity.runOnUiThread(() -> {
+                    host.terminalLog("[logs] handler failed — " + msg, Workspace.COLOR_DANGER);
+                    host.badge("LOGS ERR");
+                });
+            }
+        }, "log-handler").start();
+    }
+
+    /** Deterministic scan using the same trace patterns the runtime error
+     *  dialog uses (file:line: message) — detailed: severity + fix hint. */
+    static List<String[]> scanFindings(String runLog) {
+        List<String[]> out = new ArrayList<>();
+        if (runLog == null) return out;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("([A-Za-z0-9_/.-]+\\.lua):(\\d+):\\s*([^\n]+)")
+            .matcher(runLog);
+        while (m.find()) {
+            String file = m.group(1), line = m.group(2), what = m.group(3).trim();
+            out.add(new String[]{file, line, what, severityOf(what), hintFor(what)});
+            if (out.size() >= 30) break;
+        }
+        return out;
+    }
+
+    private static String severityOf(String what) {
+        String w = what.toLowerCase(Locale.US);
+        if (w.contains("attempt to index") || w.contains("attempt to call")
+            || w.contains("attempt to compare") || w.contains("attempt to perform")
+            || w.contains("runtime error")) return "ERROR";
+        if (w.contains("deprecated") || w.contains("warning")) return "WARN";
+        return "INFO";
+    }
+
+    private static String hintFor(String what) {
+        String w = what.toLowerCase(Locale.US);
+        if (w.contains("attempt to index a nil value")) {
+            return "the value before the dot/bracket is nil — print it or check it is set before this line";
+        }
+        if (w.contains("attempt to call a nil value")) {
+            return "the function does not exist — check spelling/require, or define it before use";
+        }
+        if (w.contains("attempt to compare")) {
+            return "comparing incompatible types — convert with tonumber()/tostring() first";
+        }
+        if (w.contains("attempt to concatenate")) {
+            return "use tostring() on the non-string side of ..";
+        }
+        if (w.contains("stack overflow")) {
+            return "endless recursion — check the function calls itself without an exit";
+        }
+        if (w.contains("out of memory")) {
+            return "free unneeded tables/canvas, or stream data instead of loading all";
+        }
+        if (w.contains("no file") || w.contains("not found")) {
+            return "require path not in lib/ — check lib/README.md or install the plugin via +";
+        }
+        return "";
+    }
+
+    // ---------------------------------------------------------------- file write fallback
+
+    /** Writes with java.nio like the AI host's writeProjectFile. */
+    static void writeReport(File projectRoot, String relPath, String content) throws IOException {
+        File out = new File(projectRoot, relPath);
+        File parent = out.getParentFile();
+        if (parent != null) parent.mkdirs();
+        java.nio.file.Files.write(out.toPath(), content.getBytes(StandardCharsets.UTF_8));
+    }
+}

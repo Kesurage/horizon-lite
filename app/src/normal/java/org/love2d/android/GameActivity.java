@@ -98,12 +98,31 @@ public class GameActivity extends SDLActivity {
     private long lastStatsNanos;
     private int lastStatsFrames;
     private boolean statsUnavailable;
+    private boolean runtimeErrorShown;   // v1.0.3: one live error dialog per run
     private static native int nativeFrameStats();
     private final Runnable standaloneConsolePoller = new Runnable() {
         @Override public void run() {
-            if (!standaloneRuntime || !standaloneConsoleOpen
-                || standaloneConsole == null || isFinishing() || isDestroyed()) return;
-            updateStandaloneConsole();
+            if (!standaloneRuntime || standaloneConsole == null
+                || isFinishing() || isDestroyed()) return;
+            // v1.0.3 port (user: "logcat and live error handlers aren't
+            // working"): the original poller only ran while the console
+            // panel was OPEN, so with it closed the run log was never
+            // captured and the editor terminal had nothing to show. The
+            // capture is pure Java (NativeRuntimeConsole pipe reader) and
+            // stays safe after the runtime dies; only the JNI stats call
+            // needs the live runtime — kept below exactly as the original
+            // gates it via updateRuntimeStats' own UnsatisfiedLinkError
+            // catch.
+            if (standaloneConsoleOpen) {
+                updateStandaloneConsole();
+            } else {
+                String value = nativeConsole != null ? nativeConsole.snapshot() : null;
+                if (value != null && !value.equals(lastStandaloneConsole)) {
+                    lastStandaloneConsole = value;
+                    maybeShowRuntimeError(value);
+                    HorizonsRunLog.recordRunLog(value);
+                }
+            }
             standaloneConsole.postDelayed(this, 700L);
         }
     };
@@ -152,6 +171,7 @@ public class GameActivity extends SDLActivity {
 
         Intent intent = getIntent();
         standaloneRuntime = !exportedGame && intent.getBooleanExtra(Workspace.EXTRA_RUNTIME_ONLY, false);
+        runtimeErrorShown = false;   // v1.0.3: fresh run, allow one error dialog
         externalArchiveRuntime = standaloneRuntime
             && intent.getStringExtra(LoveArchivePlayback.EXTRA_ARCHIVE) != null
             && intent.getBooleanExtra(LoveArchivePlayback.EXTRA_EXTERNAL, false);
@@ -220,6 +240,15 @@ public class GameActivity extends SDLActivity {
         // Editor separado: o executor SDL fica livre de paineis.
         if (standaloneRuntime) {
             showStandaloneExit();
+            // v1.0.3 port: arm the capture poller at runtime START (the
+            // original only armed it when the console was opened, so the
+            // run log + live error dialog never happened with the console
+            // closed). Capture is pure Java; showStandaloneExit() has
+            // created the console view above.
+            if (standaloneConsole != null) {
+                standaloneConsole.removeCallbacks(standaloneConsolePoller);
+                standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
+            }
             // The handoff stays behind this Activity until its initial orientation
             // is explicit and SDL has created the new runtime's views.
             RuntimeRestartActivity.notifyRuntimeReady(intent);
@@ -227,7 +256,10 @@ public class GameActivity extends SDLActivity {
 
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attr = getWindow().getAttributes();
-            attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+            // Notch fix (v1.0.3): lay out under the cutout in both modes — the
+            // runtime button capsule offsets itself below the inset below.
+            attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attr);
             shortEdgesMode = false;
         }
 
@@ -423,9 +455,17 @@ public class GameActivity extends SDLActivity {
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, size);
         buttonsLp.addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP);
         buttonsLp.addRule(android.widget.RelativeLayout.ALIGN_PARENT_RIGHT);
-        buttonsLp.topMargin = margin;
+        // Notch fix (v1.0.3): offset below the status-bar/cutout inset so the
+        // capsule never overlaps the camera cutout on notched phones.
+        buttonsLp.topMargin = margin + topCutoutInset();
         buttonsLp.rightMargin = margin;
         mLayout.addView(actions, buttonsLp);
+        mLayout.setOnApplyWindowInsetsListener((v, insets) -> {
+            // Re-apply when insets arrive/change (rotation, cutout, keyboard).
+            buttonsLp.topMargin = margin + topCutoutInset();
+            actions.setLayoutParams(buttonsLp);
+            return insets;
+        });
         toggle.setOnClickListener(v -> {
             boolean collapse = controls.getVisibility() == View.VISIBLE;
             controls.setVisibility(collapse ? View.GONE : View.VISIBLE);
@@ -647,8 +687,11 @@ public class GameActivity extends SDLActivity {
             standaloneConsole.requestApplyInsets();
             standaloneConsole.post(this::layoutStandaloneConsole);
             updateStandaloneConsole();
-            standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
         }
+        // v1.0.3 port: re-arm in BOTH branches — the original stopped the
+        // poller dead when the console closed, which also stopped the log
+        // capture (the live error handler source). Capture is pure Java.
+        standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
     }
 
     /** Exibe a saida capturada do processo nativo. */
@@ -662,7 +705,160 @@ public class GameActivity extends SDLActivity {
         if (!value.equals(lastStandaloneConsole)) {
             lastStandaloneConsole = value;
             standaloneConsole.setOutput(value);
+            // v1.0.3 port: the two pure-Java consumers that made the
+            // original's closed-console behavior lose data — the live
+            // Lua-error dialog and the editor-side run-log copy.
+            maybeShowRuntimeError(value);
+            HorizonsRunLog.recordRunLog(value);
         }
+    }
+
+    /**
+     * v1.0.3: live Lua-error surfacing (user: "live error handlers aren't
+     * working"). Pure Java — reads the captured console text (stdout+stderr
+     * of the runtime, which contains the full Lua trace), shows one dialog
+     * per run with the file/line extracted, the full trace selectable, and
+     * COPY / BACK TO EDITOR buttons. BACK TO EDITOR uses returnToEditor(),
+     * the original's own guarded exit; no touch-swallowing guards, no SDL
+     * message-box interception — the original preview/run system is
+     * otherwise untouched.
+     */
+    private void maybeShowRuntimeError(String consoleOutput) {
+        if (runtimeErrorShown || consoleOutput == null || consoleOutput.isEmpty()) return;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("([A-Za-z0-9_/.-]+\\.lua):(\\d+):\\s*([^\n]+)")
+                .matcher(consoleOutput);
+        String file = null, line = null, what = null;
+        boolean sawErrorWord = consoleOutput.contains("Error")
+                || consoleOutput.contains("error");
+        while (m.find()) {
+            file = m.group(1);
+            line = m.group(2);
+            what = m.group(3).trim();
+            break; // first (outermost) frame is the interesting one
+        }
+        if (file == null || !sawErrorWord) return;
+        runtimeErrorShown = true;
+
+        final String fullTrace = consoleOutput.length() > 8000
+                ? consoleOutput.substring(0, 8000) + "\n…(truncated)" : consoleOutput;
+
+        android.app.Dialog dialog = new CodeLoveNotice.HostDialog(this);
+        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
+        card.setOrientation(android.widget.LinearLayout.VERTICAL);
+        card.setPadding(HorizonsKit.dp(16), HorizonsKit.dp(14), HorizonsKit.dp(16), HorizonsKit.dp(10));
+        card.setBackground(HorizonsKit.plate(Workspace.COLOR_PANEL, 10, true, false));
+
+        android.widget.TextView title = new android.widget.TextView(this);
+        title.setText("Lua error — " + file + ":" + line);
+        title.setTextSize(16);
+        title.setTextColor(Workspace.COLOR_TEXT);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        card.addView(title, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        android.widget.TextView body = new android.widget.TextView(this);
+        body.setText(what);
+        body.setTextSize(13);
+        body.setTextColor(Workspace.COLOR_TEXT);
+        android.widget.LinearLayout.LayoutParams bLp =
+                new android.widget.LinearLayout.LayoutParams(-1, -2);
+        bLp.topMargin = HorizonsKit.dp(6);
+        card.addView(body, bLp);
+
+        // full trace, selectable so long-press copy works even without the button
+        android.widget.TextView trace = new android.widget.TextView(this);
+        trace.setText(fullTrace);
+        trace.setTextSize(11);
+        trace.setTextColor(Workspace.COLOR_MUTED);
+        trace.setTypeface(android.graphics.Typeface.MONOSPACE);
+        trace.setTextIsSelectable(true);
+        android.widget.LinearLayout.LayoutParams tLp =
+                new android.widget.LinearLayout.LayoutParams(-1, HorizonsKit.dp(140));
+        tLp.topMargin = HorizonsKit.dp(8);
+        android.widget.ScrollView traceScroll = new android.widget.ScrollView(this);
+        traceScroll.addView(trace, new android.view.ViewGroup.LayoutParams(-1, -2));
+        card.addView(traceScroll, tLp);
+
+        android.widget.TextView hint = new android.widget.TextView(this);
+        hint.setText("The console panel keeps the full trace. "
+                + "Fix the line above and run again — the editor stays open with your tabs.");
+        hint.setTextSize(11);
+        hint.setTextColor(Workspace.COLOR_MUTED);
+        android.widget.LinearLayout.LayoutParams hLp =
+                new android.widget.LinearLayout.LayoutParams(-1, -2);
+        hLp.topMargin = HorizonsKit.dp(8);
+        card.addView(hint, hLp);
+
+        android.widget.LinearLayout buttons = new android.widget.LinearLayout(this);
+        buttons.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        buttons.setGravity(android.view.Gravity.RIGHT | android.view.Gravity.CENTER_VERTICAL);
+
+        android.widget.Button copy = new android.widget.Button(this);
+        copy.setText("COPY TRACE");
+        copy.setTextColor(Workspace.SHEET_GOLD);
+        copy.setAllCaps(false);
+        copy.setOnClickListener(v -> {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    android.content.ClipData clip = android.content.ClipData
+                            .newPlainText("lua error trace", fullTrace);
+                    cm.setPrimaryClip(clip);
+                    android.widget.Toast.makeText(this,
+                            "trace copied — editor/console unaffected", android.widget.Toast.LENGTH_SHORT)
+                            .show();
+                }
+            } catch (Exception ignored) {
+                // clipboard unavailable — selection copy still works
+            }
+        });
+        buttons.addView(copy, new android.widget.LinearLayout.LayoutParams(-2, -2));
+
+        android.widget.Button back = new android.widget.Button(this);
+        back.setText("BACK TO EDITOR");
+        back.setTextColor(Workspace.COLOR_TEXT);
+        back.setAllCaps(false);
+        back.setOnClickListener(v -> {
+            dialog.dismiss();
+            returnToEditor();
+        });
+        android.widget.LinearLayout.LayoutParams bLp2 =
+                new android.widget.LinearLayout.LayoutParams(-2, -2);
+        bLp2.leftMargin = HorizonsKit.dp(10);
+        buttons.addView(back, bLp2);
+
+        android.widget.Button ok = new android.widget.Button(this);
+        ok.setText("OK");
+        ok.setTextColor(Workspace.COLOR_TEXT);
+        ok.setOnClickListener(v -> dialog.dismiss());
+        android.widget.LinearLayout.LayoutParams oLp =
+                new android.widget.LinearLayout.LayoutParams(-2, -2);
+        oLp.leftMargin = HorizonsKit.dp(10);
+        buttons.addView(ok, oLp);
+        card.addView(buttons, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        dialog.setContentView(card);
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.setCancelable(false);
+        dialog.show();
+        HorizonsKit.assembleIn(card, 0);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setDimAmount(0.45f);
+        }
+    }
+
+    /** Current top inset (status bar + display cutout), 0 pre-P or when none.
+     *  Notch fix (v1.0.3) helper for the runtime button capsule. */
+    private int topCutoutInset() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return 0;
+        android.view.WindowInsets insets =
+            getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null) return 0;
+        return insets.getInsets(android.view.WindowInsets.Type.statusBars()
+            | android.view.WindowInsets.Type.displayCutout()).top;
     }
 
     private void updateRuntimeStats() {
@@ -908,12 +1104,11 @@ public class GameActivity extends SDLActivity {
     public void setImmersiveMode(boolean enable) {
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attr = getWindow().getAttributes();
-
-            if (enable) {
-                attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            } else {
-                attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
-            }
+            // Notch fix (v1.0.3): both modes keep SHORT_EDGES; also note
+            // getAttributes() returns a copy — setAttributes() is required
+            // or the change never lands.
+            attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attr);
         }
 
         shortEdgesMode = enable;
