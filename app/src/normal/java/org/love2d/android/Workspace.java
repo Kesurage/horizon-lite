@@ -3981,7 +3981,12 @@ public final class Workspace {
         File destination = new File(new File(activity.getCacheDir(), "codelove-runtime"),
             runtimeKey);
         try {
-            storage.createRuntimeSnapshot(destination);
+            // v1.2.0: withTracer = the run-trace toggle (default on). The
+            // tracer narrates the run to the live console even when the
+            // game itself never calls print().
+            boolean trace = activity.getSharedPreferences("horizons_run_log",
+                Activity.MODE_PRIVATE).getBoolean("run_tracer", true);
+            storage.createRuntimeSnapshot(destination, trace);
             if (runtimeProject != null && !sameFile(runtimeProject, destination)) {
                 storage.deleteLocalSnapshot(runtimeProject);
             }

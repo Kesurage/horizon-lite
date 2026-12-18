@@ -434,6 +434,36 @@ final class HorizonsWorkshop {
             }
         }
 
+        // --- 4b. v1.2.0 feasibility: unknown love.* calls against the real
+        //        engine catalog (same scanner as Diagnostics — a plugin that
+        //        calls love.graphics.rektangle() breaks the moment it runs).
+        java.util.Set<String> knownApis = HorizonsDiagnostics.knownLoveApis();
+        for (String rel : files) {
+            if (!rel.endsWith(".lua")) continue;
+            String content = host.readPluginFile(rel);
+            if (content == null) continue;
+            for (String[] problem : HorizonsDiagnostics.scanUnknownApis(rel, content, knownApis)) {
+                // {ERROR|WARN, msg, hint} → workshop {bad|warn, msg + hint}
+                findings.add(finding(problem[0].equals("ERROR") ? "bad" : "warn",
+                    problem[1] + (problem[2] != null ? " — " + problem[2] : "")));
+            }
+        }
+
+        // --- 4c. v1.2.0 interference: duplicate love.X definitions WITHIN the
+        //        plugin (across its own files) — the same "one blocks another"
+        //        check the project diagnostics runs, scoped to the plugin.
+        java.util.Map<String, String> pluginSources = new java.util.LinkedHashMap<>();
+        for (String rel : files) {
+            if (!rel.endsWith(".lua")) continue;
+            String content = host.readPluginFile(rel);
+            if (content != null) pluginSources.put(rel, content);
+        }
+        for (String[] problem : HorizonsDiagnostics.scanProject(
+                new ArrayList<>(pluginSources.keySet()), pluginSources)) {
+            findings.add(finding("warn", problem[1]
+                + (problem[2] != null ? " — " + problem[2] : "")));
+        }
+
         // --- 5. version / ID line
         report.add("VERSION: " + p.id + " v" + p.version + " · " + p.license
             + " · upstream " + p.url);

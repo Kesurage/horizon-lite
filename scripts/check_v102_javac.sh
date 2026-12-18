@@ -53,12 +53,26 @@ public class Log {
     public static int v(String t, String m) { return 0; }
 }'
 
+# JDK location: sandbox layout moved between sessions; find javac dynamically
+JAVAC_BIN=$(command -v javac || true)
+if [ -z "$JAVAC_BIN" ]; then
+    for c in /home/z/my-project/.jdk21/usr/lib/jvm/*/bin/javac \
+             /home/z/jdk21/bin/javac \
+             /usr/lib/jvm/*/bin/javac; do
+        if [ -x "$c" ]; then JAVAC_BIN="$c"; break; fi
+    done
+fi
+if [ -z "$JAVAC_BIN" ]; then
+    echo "FATAL: no javac found — gate cannot run (stale exit paths below are then VOID)"
+    exit 1
+fi
+echo "javac: $JAVAC_BIN"
 OUT=/tmp/javac-v102-classes
 rm -rf "$OUT" && mkdir -p "$OUT"
 SRCS=$(find app/src/main/cpp/megasource/libs/SDL3/android-project/app/src/main/java \
          app/src/normal/java -name '*.java' | sort)
 ERR=/tmp/javac-v102.err
-~/jdk21/bin/javac -nowarn -proc:none -d "$OUT" -cp "$STUBS" $SRCS 2> "$ERR" || true
+"$JAVAC_BIN" -nowarn -proc:none -d "$OUT" -cp "$STUBS" $SRCS 2> "$ERR" || true
 echo "--- errors in the PATCHED files ---"
 for f in GameActivity Workspace CodeEditor HorizonsKit; do
   n=$(grep -cE "app/src/normal/java/org/love2d/android/$f\.java:[0-9]+: error" "$ERR" || true)

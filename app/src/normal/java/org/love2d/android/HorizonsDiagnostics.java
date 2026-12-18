@@ -92,6 +92,36 @@ final class HorizonsDiagnostics {
                     if (conf != null && !conf.isEmpty()) infos += 0;
                 }
 
+                // v1.2.0: cross-file interference — duplicate love.X callbacks
+                // across files (one silently blocks the other) and unknown
+                // love.* calls (nil-index at runtime). Deterministic, same
+                // scanner as the rest of this report.
+                java.util.Map<String, String> sources = new java.util.LinkedHashMap<>();
+                for (String rel : files) {
+                    String s = host.readFile(rel);
+                    if (s != null) sources.put(rel, s);
+                }
+                List<String[]> interference = scanProject(new ArrayList<>(sources.keySet()), sources);
+                java.util.Set<String> knownApis = knownLoveApis();
+                for (String rel : sources.keySet()) {
+                    interference.addAll(scanUnknownApis(rel, sources.get(rel), knownApis));
+                }
+                if (!interference.isEmpty()) {
+                    report.append("\n## Interference & feasibility (cross-file)\n\n");
+                    for (String[] p : interference) {
+                        report.append("- [").append(p[0]).append("] ").append(p[1]).append('\n');
+                        if (p[2] != null && !p[2].isEmpty()) {
+                            report.append("  ↳ fix: ").append(p[2]).append('\n');
+                        }
+                        if (p[0].equals("ERROR")) errors++;
+                        else if (p[0].equals("WARN")) warnings++;
+                        else infos++;
+                    }
+                } else {
+                    report.append("\n## Interference & feasibility (cross-file)\n\n");
+                    report.append("- no duplicate love.X callbacks; no unknown love.* calls [OK]\n");
+                }
+
                 report.append('\n');
                 report.append("## Summary\n\n");
                 report.append("- files scanned: ").append(files.size()).append('\n');
@@ -207,5 +237,138 @@ final class HorizonsDiagnostics {
             }
         }
         return problems;
+    }
+
+    // ------------------------------------------------------------------
+    // v1.2.0: cross-file semantics — "one file blocking/overriding another"
+    // and "unknown love.* calls" (feasibility). Pure regex over the bare
+    // code, same deterministic policy as the rest of this class.
+    // ------------------------------------------------------------------
+
+    /** Callback slots LÖVE actually calls; anything else defined on the
+     *  love table is a game-global, not an override target. */
+    private static final java.util.Set<String> LÖVE_CALLBACKS = java.util.Collections
+        .unmodifiableSet(new java.util.HashSet<>(java.util.Arrays.asList(
+            "load", "update", "draw", "quit", "errhand", "errorhandler",
+            "run", "conf", "threaderror", "lowmemory", "textinput",
+            "keypressed", "keyreleased", "wheelmoved",
+            "mousepressed", "mousereleased", "mousemoved", "mousefocus",
+            "touchpressed", "touchreleased", "touchmoved",
+            "joystickpressed", "joystickreleased", "joystickaxis",
+            "joystickhat", "gamepadpressed", "gamepadreleased", "gamepadaxis",
+            "resize", "visible", "focus", "filedropped", "directorydropped",
+            "displayrotated", "localechanged", "audiodisconnected",
+            "sensorupdated", "dropbegan", "dropmoved", "dropcompleted")));
+
+    /** Regex for `function love.load(args)` / `function love.draw()` etc. */
+    private static final java.util.regex.Pattern LOVE_DEF = java.util.regex.Pattern
+        .compile("function\\s+love\\.([A-Za-z0-9_]*)\\s*\\(");
+
+    /** Regex for call sites: love.graphics.rectangle(...), love.update()… */
+    private static final java.util.regex.Pattern LOVE_CALL = java.util.regex.Pattern
+        .compile("\\blove\\.([A-Za-z]+)\\.([A-Za-z0-9_]*)\\s*[('\"]");
+
+    /** Project-level pass: duplicate love.X definitions across files.
+     *  Returns finding rows {severity, message, hint} — later definitions
+     *  silently overwrite earlier ones in Lua, so a second
+     *  `function love.update` in another file is exactly "one blocking
+     *  another": the first one never runs. */
+    static List<String[]> scanProject(List<String> filesOrder,
+                                      java.util.Map<String, String> sources) {
+        List<String[]> problems = new ArrayList<>();
+        java.util.Map<String, String> definedBy = new java.util.HashMap<>();
+        for (String rel : filesOrder) {
+            String src = sources.get(rel);
+            if (src == null) continue;
+            String code = bareCode(src);
+            java.util.regex.Matcher m = LOVE_DEF.matcher(code);
+            while (m.find()) {
+                String slot = m.group(1);
+                if (!LÖVE_CALLBACKS.contains(slot)) continue;
+                String first = definedBy.get(slot);
+                if (first != null && !first.equals(rel)) {
+                    problems.add(new String[]{"WARN",
+                        "love." + slot + " defined in BOTH " + first + " and " + rel
+                        + " — only the last one runs",
+                        "LÖVE keeps a single love." + slot + ": remove the duplicate in "
+                        + rel + " or rename it, or the version in " + first
+                        + " is silently blocked and never executes"});
+                } else if (first == null) {
+                    definedBy.put(slot, rel);
+                }
+            }
+        }
+        return problems;
+    }
+
+    /** Unknown love.module.member calls: feasibility check against the real
+     *  LoveApiCatalog (the same list that feeds autocomplete). Returns rows
+     *  {severity, message, hint}. A call the runtime doesn't have is a nil
+     *  index error the moment that line executes. */
+    static List<String[]> scanUnknownApis(String rel, String src,
+                                          java.util.Set<String> knownApis) {
+        List<String[]> problems = new ArrayList<>();
+        String code = bareCode(src);
+        java.util.regex.Matcher m = LOVE_CALL.matcher(code);
+        java.util.Set<String> reported = new java.util.HashSet<>();
+        while (m.find()) {
+            String module = m.group(1);
+            String member = m.group(2);
+            String path = "love." + module + "." + member;
+            // calling something in the catalog, or a documented sub-table we
+            // don't enumerate (e.g. love.filesystem.getInfo variants) — the
+            // catalog lists every real member, so a miss is a real miss unless
+            // the module itself is unknown (flag that instead).
+            if (!knownApis.contains(path)) {
+                boolean moduleKnown = false;
+                for (String k : knownApis) {
+                    if (k.startsWith("love." + module + ".")) { moduleKnown = true; break; }
+                }
+                if (!moduleKnown) {
+                    if (!reported.contains(module)) {
+                        reported.add(module);
+                        problems.add(new String[]{"ERROR",
+                            "unknown module love." + module + "() called in " + rel,
+                            "there is no love." + module + " in LÖVE — check spelling"
+                            + " (e.g. love.graphics, love.filesystem, love.audio)"});
+                    }
+                } else if (!reported.contains(path)) {
+                    reported.add(path);
+                    problems.add(new String[]{"WARN",
+                        "unknown API love." + module + "." + member + "() in " + rel,
+                        "this call does not exist in the engine catalog — it will be"
+                        + " a nil-index error when the line runs; check the name"});
+                }
+            }
+        }
+        return problems;
+    }
+
+    /** The whole LoveApiCatalog SUGGESTIONS list filtered to full API paths. */
+    static java.util.Set<String> knownLoveApis() {
+        java.util.Set<String> apis = new java.util.HashSet<>();
+        for (String s : LoveApiCatalog.SUGGESTIONS) {
+            if (s.startsWith("love.") && s.indexOf('.', 5) > 0) apis.add(s);
+        }
+        return apis;
+    }
+
+    private static String bareCode(String src) {
+        List<int[]> spans = LuaSyntax.scan(src);
+        StringBuilder bare = new StringBuilder();
+        int pos = 0;
+        for (int[] span : spans) {
+            // LuaSyntax.scan also emits KEYWORD/NUMBER spans for editor
+            // highlighting — those must SURVIVE here. Strip only what hides
+            // code semantics from a regex: comments and strings (the driver
+            // bug this fixes: keyword spans used to delete the literal
+            // 'function' token, so LOVE_DEF never matched anything).
+            if (span.length < 3 || (span[2] != LuaSyntax.COMMENT
+                    && span[2] != LuaSyntax.STRING)) continue;
+            bare.append(src, pos, span[0]);
+            pos = span[1];
+        }
+        bare.append(src, pos, src.length());
+        return bare.toString();
     }
 }

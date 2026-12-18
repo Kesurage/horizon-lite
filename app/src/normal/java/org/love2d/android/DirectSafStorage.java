@@ -407,8 +407,20 @@ final class DirectSafStorage implements CodeEditor.Storage {
     /**
      * Cria uma copia temporaria SOMENTE para o runtime do LOVE.
      * A copia nao e usada pelo editor nem e fonte de dados do projeto.
+     *
+     * v1.2.0 LIVE-TRACER STAGING: after the project copies, this also (a)
+     * renames the user's main.lua to main_game.lua, (b) writes the injected
+     * codelove_boot.lua as the snapshot's main.lua (it installs the tracer
+     * and then requires main_game), and (c) copies codelove_trace.lua beside
+     * it. The editor never sees these files — they exist only inside this
+     * throwaway run directory. Tracing can be switched off in the prefs
+     * (codelove_run_trace, default on): the plain main.lua runs untouched.
      */
     synchronized File createRuntimeSnapshot(File destinationRoot) throws IOException {
+        return createRuntimeSnapshot(destinationRoot, true);
+    }
+
+    synchronized File createRuntimeSnapshot(File destinationRoot, boolean withTracer) throws IOException {
         if (!destinationRoot.isDirectory() && !destinationRoot.mkdirs()) {
             throw new IOException("Nao consegui preparar a pasta temporaria de execucao.");
         }
@@ -418,12 +430,56 @@ final class DirectSafStorage implements CodeEditor.Storage {
             if (!new File(destinationRoot, "main.lua").isFile()) {
                 throw new IOException("O projeto nao contem main.lua na raiz.");
             }
+            if (withTracer) injectTracer(destinationRoot);
             return destinationRoot;
         } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
             deleteLocal(destinationRoot);
             snapshotVersions.clear();
             if (e instanceof IOException) throw (IOException) e;
             throw new IOException("Cannot access SAF project during runtime preparation", e);
+        }
+    }
+
+    /** v1.2.0: drop the two tracer Lua files from the APK assets into the
+     *  run dir and swap main.lua → main_game.lua + shim. Every failure is
+     *  thrown as IOException so the caller surfaces a real message, never
+     *  a silent no-trace preview. */
+    private void injectTracer(File destinationRoot) throws IOException {
+        File userMain = new File(destinationRoot, "main.lua");
+        File userMainGame = new File(destinationRoot, "main_game.lua");
+        // main_game.lua collision: a real user file with that exact name is
+        // vanishingly unlikely; refuse to clobber it — run without tracer.
+        if (userMainGame.isFile()) {
+            removeTracer(destinationRoot);
+            return;
+        }
+        copyAsset("codelove/codelove_trace.lua",
+            new File(destinationRoot, "codelove_trace.lua"));
+        // the shim lands as a temp file first, then swaps into main.lua so
+        // the user's real entry file is never left half-written
+        File shimTemp = new File(destinationRoot, "codelove_boot.lua");
+        copyAsset("codelove/codelove_boot.lua", shimTemp);
+        if (!userMain.renameTo(userMainGame) || !shimTemp.renameTo(userMain)) {
+            removeTracer(destinationRoot);
+            throw new IOException("Nao consegui instalar o tracer no snapshot.");
+        }
+    }
+
+    private void removeTracer(File destinationRoot) {
+        String[] names = {"codelove_trace.lua", "codelove_boot.lua"};
+        for (String n : names) {
+            File f = new File(destinationRoot, n);
+            if (f.isFile()) deleteLocal(f);
+        }
+    }
+
+    private void copyAsset(String assetName, File out) throws IOException {
+        try (InputStream in = context.getAssets().open(assetName)) {
+            try (OutputStream fout = new FileOutputStream(out)) {
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) >= 0) fout.write(buffer, 0, n);
+            }
         }
     }
 

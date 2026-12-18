@@ -148,3 +148,31 @@ git tag v1.0.2 && git push origin v1.0.2   # CI builds + attaches the APK
 
 Bump `app.version_code` / `app.version_name` in `gradle.properties` first
 (version_code must increase for Android updates).
+
+## v1.2.0 size audit (measured, not guessed)
+
+The APK is 81.7 MB installed-APK / ~81 MB compressed payload. Contributors
+(measured from the shipped v1.1.1 artifact with zipfile):
+
+- `assets/offline/embed-unsigned.apk` — 51.1 MB raw / **22.8 MB compressed**:
+  the universal *export template* (contains all 3 ABIs) used to build
+  standalone game APKs offline. This is the flagship offline-export feature,
+  not waste.
+- native libs — **49 MB compressed total** (arm64-v8a 17.5 · armeabi-v7a
+  13.0 · x86_64 18.5): the LÖVE engine once per ABI. arm64+v7a cover every
+  physical phone; x86_64 is Android-emulator users. Dropping it saves 18.5 MB
+  but breaks emulator preview.
+- `assets/lovejs-web/` — 5.3 MB raw / ~2 MB compressed: the offline Web
+  export runtime.
+- `classes*.dex` — 3.7+1.2 MB compressed: all Java/Kotlin code.
+
+Decision for v1.2.0: **no stripping.** A 3-ABI universal APK is the channel
+the in-app updater uses; ABI splits would fragment updates, and cutting the
+embedded export template or the emulator runtime removes real features
+users asked for by name. The "lightweight" work went where it does not
+cost features: the tracer is ~7 KB of Lua, the live console line channel
+is bounded (32 KB in-memory tail, 1 MB channel file cap), and diagnostics
+scanners are pure regex over already-loaded text. If a future "lite lite"
+build is wanted, the split point is: drop x86_64 + move embed-unsigned.apk
+to a first-run download → saves ~41 MB at the cost of emulator support and
+offline export until downloaded.
