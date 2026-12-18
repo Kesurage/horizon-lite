@@ -44,11 +44,75 @@ final class HorizonsRunLog {
     private static volatile String lastRunLog = "";
     private static volatile long lastRunAt = 0;
 
-    /** Called by GameActivity's console poller with the current snapshot. */
+    // ---------------------------------------------------------------- cross-process LIVE channel
+
+    /**
+     * THE TERMINAL BUG (user: "can't receive the information live"): the
+     * runtime log used to live ONLY in a static field — but GameActivity
+     * runs in the :codelove_runtime PROCESS while the editor runs in the
+     * default process. Static memory does not cross process boundaries,
+     * so the editor never saw a single line while the preview ran; the
+     * handoff only worked if anything at all happened to re-record it
+     * in-process. The live channel is now a shared FILE both processes
+     * can see: the runtime process appends each poll snapshot; the editor
+     * process tails it with a light poll and prints new content into the
+     * TERMINAL panel AS IT HAPPENS.
+     */
+    private static final String CHANNEL_NAME = "runtime_run_log.txt";
+
+    static java.io.File channelFile(Activity activity) {
+        return new java.io.File(activity.getExternalFilesDir(null), CHANNEL_NAME);
+    }
+
+    /** Runtime-process side: write the snapshot to the shared channel file.
+     *  Whole-file rewrite (bounded snapshots, ≤64KB) keeps readers simple:
+     *  no partial-line torn reads, no append-log compaction needed. */
     static void recordRunLog(String snapshot) {
         if (snapshot == null) return;
         lastRunLog = snapshot;
         lastRunAt = System.currentTimeMillis();
+    }
+
+    /** Runtime-process side of the live channel — call from GameActivity's
+     *  poller; writes the shared file the editor tails. */
+    static void writeChannel(Activity activity, String snapshot) {
+        if (snapshot == null) return;
+        try {
+            java.io.File out = channelFile(activity);
+            java.nio.file.Files.write(out.toPath(),
+                snapshot.getBytes(StandardCharsets.UTF_8));
+        } catch (java.io.IOException ignored) {
+            // channel unavailable: the editor falls back to the post-run
+            // handoff; never worth crashing a preview over a log write.
+        }
+    }
+
+    /** Editor-side live tail: returns only the content newer than the
+     *  given byte length, or null when nothing new / channel absent. */
+    static String readChannelSince(Activity activity, long alreadyRead) {
+        try {
+            java.io.File in = channelFile(activity);
+            if (!in.isFile()) return null;
+            long len = in.length();
+            if (len <= alreadyRead) return null;
+            byte[] data = java.nio.file.Files.readAllBytes(in.toPath());
+            if (data.length <= alreadyRead) return null;
+            // align to a line boundary so half-written tails are not printed
+            int end = data.length;
+            for (int i = data.length - 1; i >= alreadyRead; i--) {
+                if (data[i] == '\n') { end = i + 1; break; }
+            }
+            return new String(data, (int) alreadyRead, end - (int) alreadyRead,
+                StandardCharsets.UTF_8);
+        } catch (java.io.IOException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** Length of the channel file, 0 when absent (editor-side bookmark). */
+    static long channelLength(Activity activity) {
+        java.io.File in = channelFile(activity);
+        return in.isFile() ? in.length() : 0;
     }
 
     /** True when a run log exists AND is recent (within 15 min of capture). */

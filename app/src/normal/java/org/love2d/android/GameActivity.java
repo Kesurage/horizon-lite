@@ -121,6 +121,12 @@ public class GameActivity extends SDLActivity {
                     lastStandaloneConsole = value;
                     maybeShowRuntimeError(value);
                     HorizonsRunLog.recordRunLog(value);
+                    // v1.0.3 live terminal: this Activity runs in the
+                    // :codelove_runtime process — the editor process cannot
+                    // see the static above. The shared channel file is how
+                    // the log crosses the process boundary while the
+                    // preview runs (the editor tails it live).
+                    HorizonsRunLog.writeChannel(this, value);
                 }
             }
             standaloneConsole.postDelayed(this, 700L);
@@ -710,6 +716,9 @@ public class GameActivity extends SDLActivity {
             // Lua-error dialog and the editor-side run-log copy.
             maybeShowRuntimeError(value);
             HorizonsRunLog.recordRunLog(value);
+            // v1.0.3 live terminal: cross-process channel — the editor
+            // process tails this file while the preview runs.
+            HorizonsRunLog.writeChannel(this, value);
         }
     }
 

@@ -87,6 +87,10 @@ public final class EditorActivity extends Activity {
     @Override
     protected void onStop() {
         CodeLoveNotice.clear(this);
+        // Patch 2 (v1.0.2, re-applied post-merge): the auto-save throttle may
+        // hold up to 60s of edits — leaving the app (home/recents/another
+        // activity) flushes them.
+        Workspace.flushSavesForStop(this);
         super.onStop();
     }
 

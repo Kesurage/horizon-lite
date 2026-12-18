@@ -56,6 +56,8 @@ final class CodeEditor {
         void onClosed();
         void onFilesRequested();
         void onActiveTabChanged();
+        /** v1.0.3 port: the LOG toggle on the terminal changed state. */
+        default void onLogAgentToggled(boolean on) {}
 
     }
 
@@ -102,6 +104,14 @@ final class CodeEditor {
     private final CodeLoveClosingOvertype soraClosingOvertype;
     private final LinearLayout footer;
     private final View footerSpacer;
+
+    // ---- Terminal // Output console (v1.0.3 port) ----------------------
+    private LinearLayout consolePanel;
+    private TextView consoleBadge;
+    private TextView consoleChevron;
+    private LinearLayout consoleLogs;
+    private android.widget.ScrollView terminalScroll; // v1.0.2: auto-scroll
+    private boolean consoleExpanded;
 
     /** Estado de uma aba enquanto outro arquivo e editado. */
     private static final class TabState {
@@ -316,6 +326,14 @@ final class CodeEditor {
         view.addView(emptyState, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // Terminal // Output console (v1.0.3 port): a 34dp header strip that
+        // expands into a 180dp scrolling log area, between the editor and
+        // the footer. The AI lineage never carried this panel; without it
+        // the run-log had no place to land — the "terminal doesn't work"
+        // report. All log lines route through appendLog (auto-scrolled,
+        // 200-line cap) — v1.0.2 fixes included.
+        applyHudChrome();
+
         // Rodape (expandir / fechar), logo acima do teclado quando ele esta aberto.
         footerDivider = new View(activity);
         footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
@@ -326,6 +344,185 @@ final class CodeEditor {
         view.addView(footer, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+    }
+
+    /** Builds the reference HTML console: a 34dp header strip that expands
+     *  into a 180dp scrolling log area. Lives between the editor and the
+     *  footer row. (v1.0.3 port — the merged tree had no terminal panel,
+     *  which is why the run log had nowhere to land.) */
+    private void applyHudChrome() {
+        // TERMINAL // OUTPUT panel: collapsed to a 34dp header by default,
+        // expands on tap.
+        consolePanel = new LinearLayout(activity);
+        consolePanel.setOrientation(LinearLayout.VERTICAL);
+        consolePanel.setBackgroundColor(Workspace.SHEET_CONTROL_BOTTOM);
+
+        LinearLayout consoleHeader = new LinearLayout(activity);
+        consoleHeader.setOrientation(LinearLayout.HORIZONTAL);
+        consoleHeader.setGravity(Gravity.CENTER_VERTICAL);
+        consoleHeader.setPadding(dp(12), 0, dp(12), 0);
+        consoleHeader.setOnClickListener(v -> setConsoleState(!consoleExpanded));
+
+        LinearLayout titleGroup = new LinearLayout(activity);
+        titleGroup.setOrientation(LinearLayout.HORIZONTAL);
+        titleGroup.setGravity(Gravity.CENTER_VERTICAL);
+        View consoleDot = new View(activity);
+        consoleDot.setBackgroundColor(Workspace.COLOR_FOLDER);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        dotLp.rightMargin = dp(8);
+        titleGroup.addView(consoleDot, dotLp);
+        TextView consoleTitle = new TextView(activity);
+        consoleTitle.setText("TERMINAL // OUTPUT");
+        consoleTitle.setTextColor(Workspace.COLOR_FOLDER);
+        consoleTitle.setTextSize(11);
+        consoleTitle.setTypeface(Typeface.MONOSPACE);
+        consoleTitle.setLetterSpacing(0.08f);
+        titleGroup.addView(consoleTitle, new LinearLayout.LayoutParams(-2, -2));
+        consoleBadge = new TextView(activity);
+        consoleBadge.setText("READY");
+        consoleBadge.setTextColor(Workspace.COLOR_FOLDER);
+        consoleBadge.setTextSize(9);
+        consoleBadge.setTypeface(Typeface.MONOSPACE);
+        consoleBadge.setPadding(dp(6), dp(1), dp(6), dp(1));
+        consoleBadge.setBackground(box(0x24F5A623, 2, false));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(-2, -2);
+        badgeLp.leftMargin = dp(8);
+        titleGroup.addView(consoleBadge, badgeLp);
+        consoleHeader.addView(titleGroup, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        // Offline terminal log handler toggle (v1.0.3): ON = detailed
+        // deterministic run-log reports after every preview; OFF = quiet.
+        TextView agentToggle = new TextView(activity);
+        agentToggle.setText("LOG ✕");
+        agentToggle.setTextColor(Workspace.COLOR_MUTED);
+        agentToggle.setTextSize(9);
+        agentToggle.setTypeface(Typeface.MONOSPACE);
+        agentToggle.setPadding(dp(6), dp(2), dp(6), dp(2));
+        agentToggle.setBackground(HorizonsKit.smoothControl(
+            Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
+            Workspace.SHEET_BORDER, 2));
+        HorizonsKit.hudPress(agentToggle);
+        // chip visual binding, re-runnable so the toggle updates on click
+        final Runnable bind = () -> {
+            boolean on = HorizonsRunLog.isEnabled(activity);
+            agentToggle.setText(on ? "LOG ●" : "LOG ✕");
+            agentToggle.setTextColor(on ? Workspace.SHEET_GOLD : Workspace.COLOR_MUTED);
+        };
+        bind.run();
+        agentToggle.setOnClickListener(v -> {
+            boolean on = !HorizonsRunLog.isEnabled(activity);
+            HorizonsRunLog.setEnabled(activity, on);
+            bind.run(); // re-run the chip's visual binding
+            appendLog(on
+                ? "[logs] offline log handler ON — detailed reports to terminal_log/"
+                : "[logs] log handler OFF — editor back to normal.",
+                Workspace.SHEET_GOLD);
+            listener.onLogAgentToggled(on);
+        });
+        LinearLayout.LayoutParams agentLp = new LinearLayout.LayoutParams(-2, -2);
+        agentLp.rightMargin = dp(8);
+        consoleHeader.addView(agentToggle, agentLp);
+
+        TextView clearButton = new TextView(activity);
+        clearButton.setText("CLEAR");
+        clearButton.setTextColor(Workspace.COLOR_MUTED);
+        clearButton.setTextSize(9);
+        clearButton.setTypeface(Typeface.MONOSPACE);
+        clearButton.setPadding(dp(6), dp(2), dp(6), dp(2));
+        clearButton.setBackground(HorizonsKit.smoothControl(
+            Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
+            Workspace.SHEET_BORDER, 2));
+        clearButton.setOnClickListener(v -> {
+            consoleLogs.removeAllViews();
+            appendLog("[CLEARED] Terminal buffer purged.", Workspace.COLOR_MUTED);
+        });
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(-2, -2);
+        clearLp.rightMargin = dp(8);
+        consoleHeader.addView(clearButton, clearLp);
+
+        consoleChevron = new TextView(activity);
+        consoleChevron.setText("▼");
+        consoleChevron.setTextColor(Workspace.COLOR_MUTED);
+        consoleChevron.setTextSize(11);
+        consoleChevron.setGravity(Gravity.CENTER);
+        consoleHeader.addView(consoleChevron, new LinearLayout.LayoutParams(-2, -2));
+
+        consoleLogs = new LinearLayout(activity);
+        consoleLogs.setOrientation(LinearLayout.VERTICAL);
+        consoleLogs.setPadding(dp(12), dp(8), dp(12), dp(8));
+        consoleLogs.setBackgroundColor(Workspace.SHEET_BORDER);
+
+        // ScrollView wrapper gives the log area its own scroll.
+        // PATCH v1.0.2: keep the reference — new log lines now scroll the
+        // view to the newest entry (appendLog) instead of silently
+        // landing below the fold, which made the terminal look dead.
+        terminalScroll = new android.widget.ScrollView(activity);
+        terminalScroll.addView(consoleLogs, new ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        consolePanel.addView(consoleHeader, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(34)));
+        consolePanel.addView(terminalScroll, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(146)));
+
+        appendLog("SYS_INIT: OK // NEURAL_LINK: SYNCED", Workspace.COLOR_FOLDER);
+        appendLog("Tap run or \u25B6 to execute Lua script.", Workspace.COLOR_MUTED);
+
+        view.addView(consolePanel, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(34)));
+    }
+
+    /** Collapsed/expanded terminal console (34dp <-> 180dp). */
+    private void setConsoleState(boolean expand) {
+        consoleExpanded = expand;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams)
+            consolePanel.getLayoutParams();
+        lp.height = expand ? dp(180) : dp(34);
+        consolePanel.setLayoutParams(lp);
+        consoleChevron.setText(expand ? "\u25B2" : "\u25BC");
+    }
+
+    /** Appends one log line to the TERMINAL panel (muted HUD readout).
+     *  PATCH v1.0.2 (user: "terminal doesn't work"): after adding the
+     *  line, the terminal now (a) scrolls itself to the newest entry —
+     *  new lines used to land below the fold, so the panel looked stale
+     *  or dead — and (b) caps the buffer at 200 lines so a long session
+     *  cannot grow the view unbounded. */
+    void appendLog(String text, int color) {
+        if (consoleLogs == null) return;
+        TextView entry = new TextView(activity);
+        entry.setText(text);
+        entry.setTextColor(color);
+        entry.setTextSize(11);
+        entry.setTypeface(Typeface.MONOSPACE);
+        consoleLogs.addView(entry, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // cap: drop the oldest entries beyond 200
+        while (consoleLogs.getChildCount() > 200) {
+            consoleLogs.removeViewAt(0);
+        }
+        // keep the newest line in view
+        if (terminalScroll != null) {
+            terminalScroll.post(() -> terminalScroll.fullScroll(View.FOCUS_DOWN));
+        }
+    }
+
+    /** Updates the TERMINAL badge (READY / RUNNING / EXIT 0). */
+    void setConsoleBadge(String text) {
+        if (consoleBadge != null) consoleBadge.setText(text);
+    }
+
+    /** Log-agent lock: while the analyst works, the editor must not accept
+     *  input. Read-only on the Sora surface + disabled keys. */
+    void setInputEnabled(boolean enabled) {
+        soraInput.setEnabled(enabled);
+        soraInput.setFocusable(enabled);
+        soraInput.setFocusableInTouchMode(enabled);
+        if (enabled) {
+            soraInput.requestFocus();
+        } else {
+            soraInput.clearFocus();
+        }
     }
 
     /** Refresh localized editor chrome without replacing the document. */
@@ -704,6 +901,61 @@ final class CodeEditor {
             if (tab.dirty) return true;
         }
         return false;
+    }
+
+    /**
+     * v1.0.2 Patch 2 (re-applied post-merge): flush ALL dirty tabs without
+     * dialogs — called when the app leaves the foreground so the auto-save
+     * throttle can never hold unsaved edits hostage. The active tab keeps
+     * its in-memory state; only disk gets updated, mirroring the upstream
+     * CodeLove v1.0.3 saveAllSilently contract.
+     */
+    void saveAllSilently() {
+        snapshotActiveTab();
+        for (Map.Entry<String, TabState> entry : openTabs.entrySet()) {
+            TabState tab = entry.getValue();
+            if (!tab.dirty || tab.text == null) continue;
+            boolean ok;
+            if (tab.storage != null) {
+                ok = tab.storage.writeText(tab.file, tab.text);
+            } else {
+                ok = writeLocalAtomically(tab.file, tab.text);
+            }
+            if (ok) {
+                tab.dirty = false;
+                tab.original = tab.text;
+                if (tab.file.equals(file != null ? file.getAbsolutePath() : null)) {
+                    originalText = tab.text;
+                    dirty = false;
+                }
+            }
+        }
+        renderTabStrip();
+    }
+
+    /** Atomic local write shared by saveAllSilently (temp file + rename). */
+    private boolean writeLocalAtomically(File target, String text) {
+        if (target == null) return false;
+        File parent = target.getParentFile();
+        File temp = new File(parent, target.getName() + ".tmp");
+        byte[] data = text.getBytes(StandardCharsets.UTF_8);
+        try {
+            if (parent == null || !parent.isDirectory()) {
+                throw new IOException("A pasta do arquivo nao esta disponivel.");
+            }
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(data);
+                out.flush();
+                out.getFD().sync();
+            }
+            if (!temp.renameTo(target)) {
+                throw new IOException("Nao foi possivel substituir o arquivo original.");
+            }
+            return true;
+        } catch (IOException e) {
+            Log.w(TAG, "Falha ao salvar em segundo plano: " + target, e);
+            return false;
+        }
     }
 
     boolean closeAllTabs() {

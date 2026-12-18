@@ -107,7 +107,59 @@ public final class Workspace {
         return activeAccent;
     }
 
-    /** Resolve a preferencia persistente com a configuracao real do Android. */
+    // ---- OLED smooth full-black sheet palette (v1.0.3 port): true-black
+    // gradient panels with a soft top sheen, hairline borders, muted gold.
+    // One source of truth, refreshed by configureTheme. The Horizons* panels
+    // (Assets, Diagnostics, Workshop, terminal console) read these.
+    static int SHEET_PANEL_TOP = 0xFF000000;
+    static int SHEET_PANEL_BOTTOM = 0xFF000000;
+    static int SHEET_BORDER = 0xFF141414;
+    static int SHEET_CONTROL_TOP = 0xFF101012;
+    static int SHEET_CONTROL_BOTTOM = 0xFF060608;
+    static int SHEET_GOLD = 0xFFE0A850;
+    // Bottom shade of the gold gradient (run keys, play button). Derived,
+    // never hardcoded, so accent + theme changes restyle them too.
+    static int SHEET_GOLD_DARK = 0xFF9A6B24;
+    // Tinted fill + halo used by the AI button's glow plate.
+    static int SHEET_ACCENT_FILL = 0xE6F5A623;
+    static int SHEET_ACCENT_HALO = 0x2EF5A623;
+
+    /** Refreshes the sheet palette after a theme/accent change. */
+    private static void refreshSheetPalette() {
+        int accent = activeAccent.color(lightThemeActive);
+        if (lightThemeActive) {
+            SHEET_PANEL_TOP = 0xFFEDE7DB;
+            SHEET_PANEL_BOTTOM = 0xFFE3DCCB;
+            SHEET_BORDER = 0xFFC9BFAC;
+            SHEET_CONTROL_TOP = 0xFFF2EDE2;
+            SHEET_CONTROL_BOTTOM = 0xFFE7E0D0;
+            SHEET_GOLD = 0xFFB4761A;
+        } else {
+            // OLED smooth full black: true-black panels, near-black raised
+            // controls, hairline rim.
+            SHEET_PANEL_TOP = 0xFF000000;
+            SHEET_PANEL_BOTTOM = 0xFF000000;
+            SHEET_BORDER = 0xFF141414;
+            SHEET_CONTROL_TOP = 0xFF101012;
+            SHEET_CONTROL_BOTTOM = 0xFF060608;
+            SHEET_GOLD = 0xFFE0A850;
+        }
+        // Derive the gradient + glow tints from the live accent (about 60%
+        // toward black keeps the gold depth at any accent hue).
+        SHEET_GOLD_DARK = (accent & 0xFF000000) | shade(accent, 0.62f);
+        SHEET_ACCENT_FILL = (accent & 0x00FFFFFF) | 0xE6000000;
+        SHEET_ACCENT_HALO = (accent & 0x00FFFFFF) | 0x2E000000;
+    }
+
+    /** Multiplies an opaque color's RGB channels toward black (t in 0..1). */
+    private static int shade(int color, float t) {
+        int r = Math.round(((color >>> 16) & 0xFF) * (1f - t));
+        int g = Math.round(((color >>> 8) & 0xFF) * (1f - t));
+        int b = Math.round((color & 0xFF) * (1f - t));
+        return (r << 16) | (g << 8) | b;
+    }
+
+    /** Resolve a preferencia persistida com a configuracao real do Android. */
     static void configureTheme(Context context) {
         SharedPreferences appearancePrefs = context.getSharedPreferences("codelove", Context.MODE_PRIVATE);
         String selected = appearancePrefs.getString(PREF_APPEARANCE, "dark");
@@ -139,6 +191,7 @@ public final class Workspace {
             COLOR_ACCENT_TEXT = 0xFF0D0F16;
         }
         COLOR_FOLDER = activeAccent.color(lightThemeActive);
+        refreshSheetPalette();
         CodeEditor.configureSyntaxTheme(lightThemeActive);
     }
 
@@ -172,6 +225,7 @@ public final class Workspace {
     private boolean playing = false;
     private boolean preparingPlayback = false;
     private boolean checkingExportProject;
+    private Thread runLogTail; // v1.0.3: live cross-process run-log tail
 
     private OverlayUi ui;
     private SharedPreferences prefs;
@@ -259,37 +313,66 @@ public final class Workspace {
         Workspace workspace = new Workspace(activity, layout, games);
         currentInstance = workspace;
         workspace.build();
-        workspace.importPreviouslyRegisteredProjects();
+        // v1.0.2 cold-start fix (re-applied post-merge): the SAF restore was a
+        // blocking binder+disk roundtrip on the FIRST FRAME (the "app lags
+        // when opened" report) — it moved to a background thread with the
+        // tree scanned when ready, exactly like the v1.0.3 lineage did.
+        workspace.restoreRegisteredProjectInBackground();
         workspace.restoreThemeSession();
         workspace.showInitialOrientationChooser();
     }
 
-    private void importPreviouslyRegisteredProjects() {
-        List<SafProjectManager.RegisteredProject> projects =
-            SafProjectManager.getRegisteredProjects(activity);
-        if (projects.isEmpty()) return;
-
-        // O projeto registrado e aberto diretamente pelo SAF. Nenhum arquivo e
-        // copiado para gamesDir. Se houver varios, o ultimo selecionado pelo
-        // usuario pode ser aberto novamente pelo seletor sem duplicacao local.
-        SafProjectManager.RegisteredProject project = projects.get(0);
-        final DirectSafStorage storage;
-        try {
-            if (!SafProjectManager.hasPersistedReadWritePermission(activity, project.treeUri)) {
-                throw new IOException("Saved project grant is unavailable");
-            }
-            storage = new DirectSafStorage(
-                activity, project.treeUri, project.documentId, project.displayName);
-            // A persisted URI grant is not proof that the directory still exists.
-            // Validate before attaching storage to the editor or preparing the runtime.
-            storage.list(storage.getRoot());
-        } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
-            Log.w(TAG, "Cannot restore saved SAF project", e);
-            // Do not erase the registration: a temporarily unavailable provider may
-            // return. Selecting another project replaces it through the normal flow.
-            showProjectNotice(activity.getString(R.string.cl_access_lost));
-            return;
+    /** v1.0.2 Patch 2 (re-applied post-merge): flush pending tab saves when
+     *  the editor activity stops — the auto-save throttle may otherwise hold
+     *  up to 60s of edits in memory. */
+    static void flushSavesForStop(Activity activity) {
+        Workspace workspace = currentInstance;
+        if (workspace != null && workspace.activity == activity && !workspace.disposed
+                && workspace.editor != null) {
+            workspace.editor.saveAllSilently();
         }
+    }
+
+    /** v1.0.2 cold-start fix: run the registered-project restore off the main
+     *  thread; the tree lands when the scan finishes. */
+    private void restoreRegisteredProjectInBackground() {
+        final Activity activity = this.activity;
+        RUNTIME_QUEUE.execute(() -> {
+            // Storage + tree walk must happen on the worker; attaching the
+            // result to UI state hops back to the main thread.
+            try {
+                List<SafProjectManager.RegisteredProject> projects =
+                    SafProjectManager.getRegisteredProjects(activity);
+                if (projects.isEmpty()) return;
+                SafProjectManager.RegisteredProject project = projects.get(0);
+                final DirectSafStorage storage;
+                if (!SafProjectManager.hasPersistedReadWritePermission(activity, project.treeUri)) {
+                    throw new IOException("Saved project grant is unavailable");
+                }
+                storage = new DirectSafStorage(
+                    activity, project.treeUri, project.documentId, project.displayName);
+                storage.list(storage.getRoot());
+                activity.runOnUiThread(() -> {
+                    if (disposed || activity.isFinishing() || activity.isDestroyed()) return;
+                    if (currentInstance != this) return;
+                    attachRestoredStorage(storage);
+                });
+            } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
+                Log.w(TAG, "Cannot restore saved SAF project", e);
+                // Do not erase the registration: a temporarily unavailable
+                // provider may return. Selecting another project replaces it
+                // through the normal flow.
+                activity.runOnUiThread(() -> {
+                    if (disposed || activity.isFinishing() || activity.isDestroyed()) return;
+                    if (currentInstance != this) return;
+                    showProjectNotice(activity.getString(R.string.cl_access_lost));
+                });
+            }
+        });
+    }
+
+    /** Applies a background-restored SAF storage to the editor state. */
+    private void attachRestoredStorage(DirectSafStorage storage) {
         activeSafStorage = storage;
         activeProject = storage.getRoot();
         expanded.add(activeProject.getAbsolutePath());
@@ -333,17 +416,95 @@ public final class Workspace {
                 workspace.playing = false;
                 workspace.updatePlayButton();
                 workspace.applyLayout();
+                // v1.0.3: preview returned — stop the live tail, pull the
+                // final channel content into the static handoff so the
+                // post-run analysis (and the LOG toggle flow) sees it.
+                workspace.stopRunLogTail();
+                workspace.adoptFinalRunLog();
+                workspace.editor.setConsoleBadge("EXIT");
             }
             workspace.editor.reconcileExternalTabs();
             workspace.renderTree();
             workspace.saveState();
+            // v1.0.3 port: preview returned — if the LOG handler is armed,
+            // run the offline detailed scan on the captured run log now.
+            workspace.runLogAgentIfArmed();
         }
+    }
+
+    /** Pulls the final channel file into the static handoff (editor side).
+     *  GameActivity's in-process copy never reaches THIS process, so the
+     *  channel file is the authority. */
+    private void adoptFinalRunLog() {
+        try {
+            java.io.File in = HorizonsRunLog.channelFile(activity);
+            if (in.isFile()) {
+                byte[] data = java.nio.file.Files.readAllBytes(in.toPath());
+                if (data.length > 0) {
+                    HorizonsRunLog.recordRunLog(new String(data,
+                        java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+        } catch (java.io.IOException ignored) {
+            // channel unreadable: hasRecentRunLog() stays false and the
+            // analyzer simply skips this run
+        }
+    }
+
+    // ---- v1.0.3 port: editor terminal run-log handling -----------------
+
+    /** Terminal toggle: if turning ON with no fresh run log, the offline
+     *  handler asks to start the preview first (so a log exists to scan). */
+    void onLogAgentToggled(boolean on) {
+        if (on && !HorizonsRunLog.hasRecentRunLog()) {
+            HorizonsRunLog.offlineStartFlow(logAgentHost());
+        }
+    }
+
+    /** Resume-after-preview hook: armed = enabled AND a fresh captured log. */
+    private void runLogAgentIfArmed() {
+        if (!HorizonsRunLog.isEnabled(activity)) return;
+        if (!HorizonsRunLog.hasRecentRunLog()) return;
+        HorizonsRunLog.maybeAnalyze(logAgentHost());
+    }
+
+    private HorizonsRunLog.Host logAgentHost() {
+        return new HorizonsRunLog.Host() {
+            public Activity activity() { return activity; }
+            public File projectRoot() { return activeProject; }
+            public String readFile(String relPath) {
+                try {
+                    File f = activeProject == null ? null : resolveRelativeFile(activeProject, relPath);
+                    return f == null ? null : readFileForAi(f);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+            public void writeFile(String relPath, String content) {
+                if (activeProject == null) return;
+                File file = createRelativeFile(activeProject, relPath, content);
+                if (file != null) activity.runOnUiThread(Workspace.this::renderTree);
+            }
+            public void terminalLog(String line, int color) {
+                activity.runOnUiThread(() -> editor.appendLog(line, color));
+            }
+            public void badge(String text) {
+                activity.runOnUiThread(() -> editor.setConsoleBadge(text));
+            }
+            public void setInputEnabled(boolean enabled) {
+                activity.runOnUiThread(() -> editor.setInputEnabled(enabled));
+            }
+            public void runPreview() {
+                activity.runOnUiThread(Workspace.this::launchStandalonePlayback);
+            }
+        };
     }
 
     public static void onHostDestroy(Activity activity) {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity) {
             workspace.disposed = true;
+            workspace.stopRunLogTail();
             if (workspace.root.getViewTreeObserver().isAlive()) {
                 workspace.root.getViewTreeObserver().removeOnGlobalLayoutListener(workspace.imeLayoutListener);
             }
@@ -3706,7 +3867,56 @@ public final class Workspace {
         intent.putExtra(EXTRA_RUNTIME_PROJECT, project.getAbsolutePath());
         playing = true;
         updatePlayButton();
+        // v1.0.3 live terminal: the editor process starts tailing the
+        // cross-process run-log channel NOW — output lines land in the
+        // TERMINAL panel WHILE the preview runs, not only after return.
+        startRunLogTail();
         activity.startActivity(intent);
+    }
+
+    /** Live cross-process run-log tail (editor side). The runtime process
+     *  rewrites the channel file on each of its console polls (~700ms);
+     *  this watcher polls the same file, prints the newly appeared lines
+     *  in the TERMINAL panel live, and keeps the local static handoff
+     *  fresh so the post-run analysis sees the whole log. Stops itself
+     *  when the preview returns (playing=false via onHostResume). */
+    private static final int RUN_LOG_TAIL_POLL_MS = 700;
+
+    private void startRunLogTail() {
+        stopRunLogTail();
+        editor.setConsoleBadge("RUN");
+        editor.appendLog("[run] preview starting — live log tailing on.", Workspace.SHEET_GOLD);
+        final long bookmark = HorizonsRunLog.channelLength(activity);
+        final Activity tailActivity = activity;
+        runLogTail = new Thread(() -> {
+            try {
+                while (!tailActivity.isDestroyed()
+                        && currentInstance != null
+                        && currentInstance.playing) {
+                    String fresh = HorizonsRunLog.readChannelSince(tailActivity, bookmark);
+                    if (fresh != null && !fresh.isEmpty()) {
+                        final String lines = fresh;
+                        tailActivity.runOnUiThread(() -> {
+                            Workspace w = currentInstance;
+                            if (w == null || w.disposed || w.editor == null) return;
+                            w.editor.appendLog(lines.trim(), Workspace.COLOR_IMAGE);
+                        });
+                    }
+                    Thread.sleep(RUN_LOG_TAIL_POLL_MS);
+                }
+            } catch (InterruptedException ignored) {
+                // tail stopped
+            }
+        }, "run-log-tail");
+        runLogTail.setDaemon(true);
+        runLogTail.start();
+    }
+
+    private void stopRunLogTail() {
+        if (runLogTail != null) {
+            runLogTail.interrupt();
+            runLogTail = null;
+        }
     }
 
     private void launchStandalonePlayback() {

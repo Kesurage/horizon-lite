@@ -1,5 +1,37 @@
 # Release notes & signing
 
+## v1.1.0 (lineages reunited, live terminal, startup lag fix)
+
+- The two diverged development lines are MERGED: the v1.0.3 runtime-fix
+  lineage (original CodeLove preview/run system, versionCode 55) and the
+  AI-assistant lineage (AI chat, skills, templates, folder management,
+  cross-platform export) had forked apart — the runtime fixes were missing
+  from the AI tree, which is why the merged-lineage builds crashed the
+  preview and lagged at open. Runtime layer (GameActivity, manifests) is
+  v1.0.3 verbatim; AI/editor features carried on top; both shipped
+  together now.
+- STARTUP LAG fixed: the SAF project restore (binder + tree walk) ran on
+  the FIRST FRAME of the main thread; it moved to the background thread
+  (the v1.0.2 fix the AI lineage never had), exactly like the v1.0.3
+  lineage's Workspace. Leave-flush (auto-save held ≤60s) re-applied.
+- TERMINAL: the editor in this lineage never had a terminal panel at all;
+  the v1.0.3 TERMINAL // OUTPUT console is ported in (34dp strip →
+  180dp log area, auto-scroll, 200-line cap, LOG ● toggle, CLEAR).
+- LIVE terminal + diagnostics (the real cross-process bug): the runtime
+  log lived in a Java static — but GameActivity runs in the
+  :codelove_runtime PROCESS while the editor runs in the default
+  process; static memory never crossed that boundary, so the editor saw
+  nothing while the game ran. Now the runtime process rewrites a shared
+  channel file on every console poll (~700 ms) and the editor tails it
+  LIVE while the preview runs: print()/error output appears in the
+  TERMINAL panel as it happens; on return the final log feeds the
+  offline analyzer (file:line findings + full report in terminal_log/).
+- Defold evaluation (user request): Defold's runtime is NOT embeddable —
+  dmengine builds as a standalone executable, Android delivery is
+  self-contained APK/AAB, no library target or public C embedding API
+  exists in the docs or the repo. In-app preview stays on LÖVE, which
+  is embeddable via SDLActivity and already works.
+
 ## v1.0.3 (preview/run system ported from original CodeLove)
 
 - The preview/run system is now the ORIGINAL CodeLove's, taken from the
