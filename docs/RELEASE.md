@@ -1,5 +1,21 @@
 # Release notes & signing
 
+## v1.0.2 (preview relaunch fix, live logs, terminal, cold start)
+
+- Preview no longer dies on the SECOND run with no error on screen: SDL3's
+  re-creation gate used to `System.exit(0)` the whole runtime process
+  (`mSDLMainFinished`/`run_count` are process-static and never reset, and
+  the normal flavor never declared `SDL_ANDROID_ALLOW_RECREATE_ACTIVITY`).
+  The manifest now allows in-process recreation, and stale flags no longer
+  swallow taps at the start of a new preview
+- Live error handlers / run-log capture work with the in-game console
+  closed too — the log poller now runs from runtime start in both states
+- Terminal: new lines auto-scroll into view (they used to land below the
+  fold and the panel looked dead) and the buffer is capped at 200 lines
+- Cold start: the saved theme color is painted before the heavy UI is
+  built (no black flash swallowing the light theme) and the SAF project
+  restore moved off the main thread (the "takes some time to open" lag)
+
 ## v1.0.1 (preview stability + repo fixes)
 
 - Preview: a tap on the engine's blue error screen no longer crashes the

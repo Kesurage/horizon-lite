@@ -114,6 +114,7 @@ final class CodeEditor {
     private TextView consoleBadge;
     private TextView consoleChevron;
     private LinearLayout consoleLogs;
+    private ScrollView terminalScroll;   // PATCH v1.0.2: kept for auto-scroll
     private boolean consoleExpanded;
     // ---- Reference HTML: LN/COL cursor telemetry, top-right corner ----
     private TextView cursorInfo;    /** Center telemetry in the top header (survives theme change). */
@@ -1420,13 +1421,16 @@ final class CodeEditor {
         consoleLogs.setBackgroundColor(Workspace.SHEET_BORDER);
 
         // ScrollView wrapper gives the log area its own scroll.
-        ScrollView logsScroll = new ScrollView(activity);
-        logsScroll.addView(consoleLogs, new ViewGroup.LayoutParams(
+        // PATCH v1.0.2: keep the reference — new log lines now scroll the
+        // view to the newest entry (appendLog) instead of silently
+        // landing below the fold, which made the terminal look dead.
+        terminalScroll = new ScrollView(activity);
+        terminalScroll.addView(consoleLogs, new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         consolePanel.addView(consoleHeader, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(34)));
-        consolePanel.addView(logsScroll, new LinearLayout.LayoutParams(
+        consolePanel.addView(terminalScroll, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(146)));
 
         appendLog("SYS_INIT: OK // NEURAL_LINK: SYNCED", Workspace.COLOR_FOLDER);
@@ -1449,7 +1453,12 @@ final class CodeEditor {
         consoleChevron.setText(expand ? "\u25B2" : "\u25BC");
     }
 
-    /** Appends one log line to the TERMINAL panel (muted HUD readout). */
+    /** Appends one log line to the TERMINAL panel (muted HUD readout).
+     *  PATCH v1.0.2 (user: "terminal doesn't work"): after adding the
+     *  line, the terminal now (a) scrolls itself to the newest entry —
+     *  new lines used to land below the fold, so the panel looked stale
+     *  or dead — and (b) caps the buffer at 200 lines so a long session
+     *  cannot grow the view unbounded. */
     void appendLog(String text, int color) {
         if (consoleLogs == null) return;
         TextView entry = new TextView(activity);
@@ -1459,6 +1468,14 @@ final class CodeEditor {
         entry.setTypeface(Typeface.MONOSPACE);
         consoleLogs.addView(entry, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // cap: drop the oldest entries beyond 200
+        while (consoleLogs.getChildCount() > 200) {
+            consoleLogs.removeViewAt(0);
+        }
+        // keep the newest line in view
+        if (terminalScroll != null) {
+            terminalScroll.post(() -> terminalScroll.fullScroll(View.FOCUS_DOWN));
+        }
     }
 
     /** Updates the TERMINAL badge (READY / COMPILING... / EXIT 0). */

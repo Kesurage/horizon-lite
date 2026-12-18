@@ -9,6 +9,22 @@
         android:roundIcon="@mipmap/codelove_icon"
         tools:replace="android:icon">
 
+        <!-- PATCH v1.0.2 (user: "preview crashes even when NO error is
+             present"): the SDL3 runtime keeps mSDLMainFinished /
+             mActivityCreated / the native run_count as PROCESS-static
+             state and never resets them. The runtime Activity lives in
+             the :codelove_runtime process, which stays alive between
+             previews. On any SECOND preview SDL3's re-creation gate
+             (SDLActivity.onCreate) called System.exit(0) — the whole
+             process died mid-launch, which looks exactly like a crash
+             with no Lua error on screen. SDLActivity reads application-
+             level SDL_ENV.* meta-data (getManifestEnvironmentVariables),
+             so the allow-recreate hint is declared here — the same
+             channel the main manifest uses for exported games. -->
+        <meta-data
+            android:name="SDL_ENV.SDL_ANDROID_ALLOW_RECREATE_ACTIVITY"
+            android:value="1" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

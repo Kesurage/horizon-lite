@@ -104,18 +104,28 @@ public class GameActivity extends SDLActivity {
     private static native int nativeFrameStats();
     private final Runnable standaloneConsolePoller = new Runnable() {
         @Override public void run() {
-            if (!standaloneRuntime || !standaloneConsoleOpen
-                || standaloneConsole == null || isFinishing() || isDestroyed()) return;
+            if (!standaloneRuntime || standaloneConsole == null
+                || isFinishing() || isDestroyed()) return;
+            // PATCH v1.0.2 (user: "logcat and live error handlers aren't
+            // working"): the poller used to stop entirely when the in-game
+            // console was closed, so the run log was never captured
+            // (HorizonsRunLog.recordRunLog) and the live Lua-error dialog
+            // never fired unless the user had the console panel open. The
+            // snapshot itself is pure Java (the pipe reader), so the LOG
+            // capture now always runs — only the visible panel + the JNI
+            // stats call stay gated on the console being open.
+            updateStandaloneConsoleOutput();
+            if (!standaloneConsoleOpen) {
+                standaloneConsole.postDelayed(this, 700L);
+                return;
+            }
             // PATCH 5: never call into the native runtime after its thread
             // ended — nativeFrameStats() on a dead runtime was the remaining
             // JNI fault window (the console could keep polling ~700 ms after
             // love.main() returned). The snapshot itself is pure Java (a
             // pipe reader) and stays safe.
-            if (nativeInputClosed()) {
-                updateStandaloneConsoleOutput();
-                return;
-            }
-            updateStandaloneConsole();
+            if (nativeInputClosed()) return;
+            updateRuntimeStats();
             standaloneConsole.postDelayed(this, 700L);
         }
     };
@@ -233,6 +243,14 @@ public class GameActivity extends SDLActivity {
         // Editor separado: o executor SDL fica livre de paineis.
         if (standaloneRuntime) {
             showStandaloneExit();
+            // PATCH v1.0.2: start the log capture poller NOW, not only when
+            // the in-game console is opened — the run-log handler and the
+            // live error surfacing live on this data (issue: "logcat and
+            // live error handlers aren't working"). Capture is pure Java.
+            if (standaloneConsole != null) {
+                standaloneConsole.removeCallbacks(standaloneConsolePoller);
+                standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
+            }
             // The handoff stays behind this Activity until its initial orientation
             // is explicit and SDL has created the new runtime's views.
             RuntimeRestartActivity.notifyRuntimeReady(intent);
@@ -679,8 +697,12 @@ public class GameActivity extends SDLActivity {
             standaloneConsole.requestApplyInsets();
             standaloneConsole.post(this::layoutStandaloneConsole);
             updateStandaloneConsole();
-            standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
         }
+        // PATCH v1.0.2: the poller re-arms in BOTH branches — closing the
+        // console panel used to stop the run-log capture completely (the
+        // "live error handler / logcat" died with it). Capture itself is
+        // pure Java; only the visible refresh needs the panel.
+        standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
     }
 
     /** Exibe a saida capturada do processo nativo. */
@@ -1023,7 +1045,18 @@ public class GameActivity extends SDLActivity {
     private boolean nativeInputClosed() {
         if (restartingRuntime || leavingRuntime || isFinishing() || isDestroyed()) return true;
         try {
-            if (org.libsdl.app.SDLActivity.mSDLMainFinished) return true;
+            // PATCH v1.0.2: the SDL3 recreation gate (fixed via the manifest
+            // allow-recreate meta) means a SECOND preview can relaunch the
+            // runtime while the PREVIOUS run's mSDLMainFinished is still
+            // true — it is process-static and only SDL's own recreate flow
+            // clears it after a fresh nativeInitMainThread. Until the new
+            // SDL thread exists, mSDLMainFinished must NOT block input on
+            // this young instance: a stale true would swallow every touch
+            // of the new run ("tap does nothing" / feels broken).
+            if (org.libsdl.app.SDLActivity.mSDLThread != null
+                    && org.libsdl.app.SDLActivity.mSDLMainFinished) {
+                return true;
+            }
             // PATCH 5: also treat a null/absent SDL thread as dead — between
             // a hard native exit and mSDLMainFinished being set there is a
             // gap where events would still be forwarded into freed state.

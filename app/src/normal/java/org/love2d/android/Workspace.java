@@ -333,20 +333,41 @@ public final class Workspace {
         if (games != null && !games.isDirectory()) games.mkdirs();
         Workspace workspace = new Workspace(activity, layout, games);
         currentInstance = workspace;
+        // PATCH v1.0.2 (user: "the app lags when clicked — takes some time
+        // to open"): paint the window in the SAVED theme color BEFORE the
+        // heavy UI graph is built, so the cold start no longer shows a
+        // black flash that "removes the light part" while the light theme
+        // loads, and the first frame appears in the right color at once.
+        try {
+            layout.getRootView().setBackgroundColor(
+                workspace.lightThemeActive ? 0xFFF3EFE7 : 0xFF000000);
+        } catch (Throwable ignored) {
+            // window not attached yet — the normal bind covers it
+        }
         workspace.build();
-        workspace.importPreviouslyRegisteredProjects();
+        // PATCH v1.0.2: the SAF restore (documents-provider queries, grant
+        // check, root listing) used to run ON THE MAIN THREAD during cold
+        // start — the measurable "takes some time to open" lag. The slow
+        // part (listing/validating) now runs on a background thread; only
+        // the result application touches the UI.
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                workspace.restoreRegisteredProjectInBackground();
+            } catch (Throwable ignored) {
+                // activity died during the handoff — nothing to restore
+            }
+        });
         workspace.restoreThemeSession();
         workspace.showInitialOrientationChooser();
     }
 
-    private void importPreviouslyRegisteredProjects() {
-        List<SafProjectManager.RegisteredProject> projects =
+    /** Background half of the v1.0.2 SAF restore: all provider I/O off the
+     *  main thread, then the UI application posted to it. */
+    private void restoreRegisteredProjectInBackground() {
+        final List<SafProjectManager.RegisteredProject> projects =
             SafProjectManager.getRegisteredProjects(activity);
         if (projects.isEmpty()) return;
 
-        // O projeto registrado e aberto diretamente pelo SAF. Nenhum arquivo e
-        // copiado para gamesDir. Se houver varios, o ultimo selecionado pelo
-        // usuario pode ser aberto novamente pelo seletor sem duplicacao local.
         SafProjectManager.RegisteredProject project = projects.get(0);
         final DirectSafStorage storage;
         try {
@@ -362,20 +383,30 @@ public final class Workspace {
             Log.w(TAG, "Cannot restore saved SAF project", e);
             // Do not erase the registration: a temporarily unavailable provider may
             // return. Selecting another project replaces it through the normal flow.
-            showProjectNotice(activity.getString(R.string.cl_access_lost));
+            activity.runOnUiThread(() -> {
+                if (!isAlive()) return;
+                showProjectNotice(activity.getString(R.string.cl_access_lost));
+            });
             return;
         }
-        activeSafStorage = storage;
-        activeProject = storage.getRoot();
-        expanded.add(activeProject.getAbsolutePath());
-        projectTitle.setText(storage.getDisplayName());
-        placeholder.setVisibility(View.GONE);
-        if (editor != null) editor.setStorage(storage);
-        // O painel foi criado antes de recuperar o projeto salvo.
-        // Reativa e atualiza o Play assim que o projeto SAF e restaurado.
-        updatePlayButton();
-        renderTree();
-        queueRuntimePreparation();
+        activity.runOnUiThread(() -> {
+            if (!isAlive()) return;
+            activeSafStorage = storage;
+            activeProject = storage.getRoot();
+            expanded.add(activeProject.getAbsolutePath());
+            projectTitle.setText(storage.getDisplayName());
+            placeholder.setVisibility(View.GONE);
+            if (editor != null) editor.setStorage(storage);
+            // O painel foi criado antes de recuperar o projeto salvo.
+            // Reativa e atualiza o Play assim que o projeto SAF e restaurado.
+            updatePlayButton();
+            renderTree();
+            queueRuntimePreparation();
+        });
+    }
+
+    private boolean isAlive() {
+        return !disposed && currentInstance == this && !activity.isFinishing();
     }
 
     /** Restaura visual e abas na mesma posicao, sem animar a gaveta nem reler codigo. */
