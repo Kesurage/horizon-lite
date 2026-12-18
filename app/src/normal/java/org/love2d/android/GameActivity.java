@@ -36,8 +36,6 @@ import android.os.Vibrator;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.DisplayCutout;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -97,35 +95,34 @@ public class GameActivity extends SDLActivity {
     private int floatingStartLeft, floatingStartTop, floatingStartWidth, floatingStartHeight;
     private boolean standaloneConsoleOpen;
     private String lastStandaloneConsole;
-    private boolean runtimeErrorShown;   // one error dialog per run
     private long lastStatsNanos;
     private int lastStatsFrames;
     private boolean statsUnavailable;
+    private boolean runtimeErrorShown;   // v1.0.3: one live error dialog per run
     private static native int nativeFrameStats();
     private final Runnable standaloneConsolePoller = new Runnable() {
         @Override public void run() {
             if (!standaloneRuntime || standaloneConsole == null
                 || isFinishing() || isDestroyed()) return;
-            // PATCH v1.0.2 (user: "logcat and live error handlers aren't
-            // working"): the poller used to stop entirely when the in-game
-            // console was closed, so the run log was never captured
-            // (HorizonsRunLog.recordRunLog) and the live Lua-error dialog
-            // never fired unless the user had the console panel open. The
-            // snapshot itself is pure Java (the pipe reader), so the LOG
-            // capture now always runs — only the visible panel + the JNI
-            // stats call stay gated on the console being open.
-            updateStandaloneConsoleOutput();
-            if (!standaloneConsoleOpen) {
-                standaloneConsole.postDelayed(this, 700L);
-                return;
+            // v1.0.3 port (user: "logcat and live error handlers aren't
+            // working"): the original poller only ran while the console
+            // panel was OPEN, so with it closed the run log was never
+            // captured and the editor terminal had nothing to show. The
+            // capture is pure Java (NativeRuntimeConsole pipe reader) and
+            // stays safe after the runtime dies; only the JNI stats call
+            // needs the live runtime — kept below exactly as the original
+            // gates it via updateRuntimeStats' own UnsatisfiedLinkError
+            // catch.
+            if (standaloneConsoleOpen) {
+                updateStandaloneConsole();
+            } else {
+                String value = nativeConsole != null ? nativeConsole.snapshot() : null;
+                if (value != null && !value.equals(lastStandaloneConsole)) {
+                    lastStandaloneConsole = value;
+                    maybeShowRuntimeError(value);
+                    HorizonsRunLog.recordRunLog(value);
+                }
             }
-            // PATCH 5: never call into the native runtime after its thread
-            // ended — nativeFrameStats() on a dead runtime was the remaining
-            // JNI fault window (the console could keep polling ~700 ms after
-            // love.main() returned). The snapshot itself is pure Java (a
-            // pipe reader) and stays safe.
-            if (nativeInputClosed()) return;
-            updateRuntimeStats();
             standaloneConsole.postDelayed(this, 700L);
         }
     };
@@ -174,7 +171,7 @@ public class GameActivity extends SDLActivity {
 
         Intent intent = getIntent();
         standaloneRuntime = !exportedGame && intent.getBooleanExtra(Workspace.EXTRA_RUNTIME_ONLY, false);
-        runtimeErrorShown = false;   // fresh run: allow one error dialog
+        runtimeErrorShown = false;   // v1.0.3: fresh run, allow one error dialog
         externalArchiveRuntime = standaloneRuntime
             && intent.getStringExtra(LoveArchivePlayback.EXTRA_ARCHIVE) != null
             && intent.getBooleanExtra(LoveArchivePlayback.EXTRA_EXTERNAL, false);
@@ -243,10 +240,11 @@ public class GameActivity extends SDLActivity {
         // Editor separado: o executor SDL fica livre de paineis.
         if (standaloneRuntime) {
             showStandaloneExit();
-            // PATCH v1.0.2: start the log capture poller NOW, not only when
-            // the in-game console is opened — the run-log handler and the
-            // live error surfacing live on this data (issue: "logcat and
-            // live error handlers aren't working"). Capture is pure Java.
+            // v1.0.3 port: arm the capture poller at runtime START (the
+            // original only armed it when the console was opened, so the
+            // run log + live error dialog never happened with the console
+            // closed). Capture is pure Java; showStandaloneExit() has
+            // created the console view above.
             if (standaloneConsole != null) {
                 standaloneConsole.removeCallbacks(standaloneConsolePoller);
                 standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
@@ -258,6 +256,8 @@ public class GameActivity extends SDLActivity {
 
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attr = getWindow().getAttributes();
+            // Notch fix (v1.0.3): lay out under the cutout in both modes — the
+            // runtime button capsule offsets itself below the inset below.
             attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(attr);
             shortEdgesMode = false;
@@ -359,16 +359,6 @@ public class GameActivity extends SDLActivity {
         }
     }
 
-    /** Current top inset (status bar + display cutout), 0 pre-P or when none. */
-    private int topCutoutInset() {
-        if (android.os.Build.VERSION.SDK_INT < 30) return 0;
-        android.view.WindowInsets insets =
-            getWindow().getDecorView().getRootWindowInsets();
-        if (insets == null) return 0;
-        return insets.getInsets(android.view.WindowInsets.Type.statusBars()
-            | android.view.WindowInsets.Type.displayCutout()).top;
-    }
-
     /** Oculta a barra de status em modo de execucao; a navegacao permanece. */
     private void hideStandaloneStatusBar() {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
@@ -465,7 +455,7 @@ public class GameActivity extends SDLActivity {
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, size);
         buttonsLp.addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP);
         buttonsLp.addRule(android.widget.RelativeLayout.ALIGN_PARENT_RIGHT);
-        // Notch fix (patch 2): offset below the status-bar/cutout inset so the
+        // Notch fix (v1.0.3): offset below the status-bar/cutout inset so the
         // capsule never overlaps the camera cutout on notched phones.
         buttonsLp.topMargin = margin + topCutoutInset();
         buttonsLp.rightMargin = margin;
@@ -698,10 +688,9 @@ public class GameActivity extends SDLActivity {
             standaloneConsole.post(this::layoutStandaloneConsole);
             updateStandaloneConsole();
         }
-        // PATCH v1.0.2: the poller re-arms in BOTH branches — closing the
-        // console panel used to stop the run-log capture completely (the
-        // "live error handler / logcat" died with it). Capture itself is
-        // pure Java; only the visible refresh needs the panel.
+        // v1.0.3 port: re-arm in BOTH branches — the original stopped the
+        // poller dead when the console closed, which also stopped the log
+        // capture (the live error handler source). Capture is pure Java.
         standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
     }
 
@@ -709,13 +698,6 @@ public class GameActivity extends SDLActivity {
     private void updateStandaloneConsole() {
         if (standaloneConsole == null) return;
         updateRuntimeStats();
-        updateStandaloneConsoleOutput();
-    }
-
-    /** Console text refresh only — safe to run after the runtime died
-     *  (reads the Java-side pipe buffer, no JNI). PATCH 5. */
-    private void updateStandaloneConsoleOutput() {
-        if (standaloneConsole == null) return;
         String value = nativeConsole != null ? nativeConsole.snapshot() : null;
         if (value == null) {
             value = CodeLoveLocale.wrap(this).getString(R.string.cl_console_waiting);
@@ -723,23 +705,26 @@ public class GameActivity extends SDLActivity {
         if (!value.equals(lastStandaloneConsole)) {
             lastStandaloneConsole = value;
             standaloneConsole.setOutput(value);
+            // v1.0.3 port: the two pure-Java consumers that made the
+            // original's closed-console behavior lose data — the live
+            // Lua-error dialog and the editor-side run-log copy.
             maybeShowRuntimeError(value);
-            // Run-log handoff (Gen 2): keep the editor-side analyzer's
-            // copy fresh so it can work on the full run log after return.
             HorizonsRunLog.recordRunLog(value);
         }
     }
 
     /**
-     * Runtime error surfacing (Gen 1 preview patch): when the captured
-     * Lua output contains an error, show it once in a friendly dialog with
-     * the file/line extracted — no hunting through the console log.
+     * v1.0.3: live Lua-error surfacing (user: "live error handlers aren't
+     * working"). Pure Java — reads the captured console text (stdout+stderr
+     * of the runtime, which contains the full Lua trace), shows one dialog
+     * per run with the file/line extracted, the full trace selectable, and
+     * COPY / BACK TO EDITOR buttons. BACK TO EDITOR uses returnToEditor(),
+     * the original's own guarded exit; no touch-swallowing guards, no SDL
+     * message-box interception — the original preview/run system is
+     * otherwise untouched.
      */
     private void maybeShowRuntimeError(String consoleOutput) {
         if (runtimeErrorShown || consoleOutput == null || consoleOutput.isEmpty()) return;
-        // error line patterns from LÖVE traces:
-        //   main.lua:42: attempt to index a nil value
-        //   lib/horizons/camera.lua:12: 'x' expected
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("([A-Za-z0-9_/.-]+\\.lua):(\\d+):\\s*([^\n]+)")
                 .matcher(consoleOutput);
@@ -755,9 +740,6 @@ public class GameActivity extends SDLActivity {
         if (file == null || !sawErrorWord) return;
         runtimeErrorShown = true;
 
-        // PATCH 1 (user request): the copy system must work even when the
-        // engine hits an error — the dialog keeps the FULL trace in a
-        // selectable text view and a COPY button puts it on the clipboard.
         final String fullTrace = consoleOutput.length() > 8000
                 ? consoleOutput.substring(0, 8000) + "\n…(truncated)" : consoleOutput;
 
@@ -800,8 +782,6 @@ public class GameActivity extends SDLActivity {
         android.widget.TextView hint = new android.widget.TextView(this);
         hint.setText("The console panel keeps the full trace. "
                 + "Fix the line above and run again — the editor stays open with your tabs.");
-        // PATCH 2: BACK TO EDITOR is the safe exit — a raw tap outside used
-        // to drop you onto the crashed runtime screen.
         hint.setTextSize(11);
         hint.setTextColor(Workspace.COLOR_MUTED);
         android.widget.LinearLayout.LayoutParams hLp =
@@ -835,21 +815,12 @@ public class GameActivity extends SDLActivity {
         });
         buttons.addView(copy, new android.widget.LinearLayout.LayoutParams(-2, -2));
 
-        // PATCH 2 (user request): touching the screen after an error used to
-        // dismiss into a dead runtime and trigger the Android crash dialog.
-        // The dialog is no longer cancelable by outside touch, and BACK TO
-        // EDITOR closes this runtime Activity cleanly (finish()) instead.
         android.widget.Button back = new android.widget.Button(this);
         back.setText("BACK TO EDITOR");
         back.setTextColor(Workspace.COLOR_TEXT);
         back.setAllCaps(false);
         back.setOnClickListener(v -> {
             dialog.dismiss();
-            // PATCH 6: returnToEditor() (not bare finish()): it reorders the
-            // editor Activity to the front the same way the console's
-            // back-to-editor capsule does, and its guards reject a second
-            // exit while one is in flight. Bare finish() here is also what
-            // used to race the (now removed) parked-SDL-thread trap.
             returnToEditor();
         });
         android.widget.LinearLayout.LayoutParams bLp2 =
@@ -868,8 +839,6 @@ public class GameActivity extends SDLActivity {
         card.addView(buttons, new android.widget.LinearLayout.LayoutParams(-1, -2));
 
         dialog.setContentView(card);
-        // PATCH 2: never dismiss-on-outside-touch — a dead runtime behind
-        // this dialog must not be poked by a stray tap.
         dialog.setCanceledOnTouchOutside(false);
         dialog.setCancelable(false);
         dialog.show();
@@ -881,19 +850,23 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    /** Current top inset (status bar + display cutout), 0 pre-P or when none.
+     *  Notch fix (v1.0.3) helper for the runtime button capsule. */
+    private int topCutoutInset() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return 0;
+        android.view.WindowInsets insets =
+            getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null) return 0;
+        return insets.getInsets(android.view.WindowInsets.Type.statusBars()
+            | android.view.WindowInsets.Type.displayCutout()).top;
+    }
+
     private void updateRuntimeStats() {
         if (statsUnavailable) return;
-        // PATCH 5: same dead-runtime guard as the poller — stats are pure
-        // cosmetics, never worth a JNI call into a finished runtime.
-        if (nativeInputClosed()) return;
         int packed;
         try {
             packed = nativeFrameStats();
         } catch (UnsatisfiedLinkError e) {
-            statsUnavailable = true;
-            return;
-        } catch (RuntimeException e) {
-            // runtime died between the guard and the call — stop asking.
             statsUnavailable = true;
             return;
         }
@@ -985,115 +958,6 @@ public class GameActivity extends SDLActivity {
             }
         }
         super.setOrientationBis(w, h, resizable, hint);
-    }
-
-    /**
-     * PATCH 3 (user report): after a Lua error the SDL surface keeps
-     * forwarding touches into the native runtime. The runtime loop is dead
-     * at that point, so a tap on the error screen could hit freed JNI state
-     * and take the whole process down (Android "app error" notification).
-     * Once the error dialog has been shown for this run, no touch or click
-     * reaches the native side: swallow it here, above SDLSurface.
-     */
-    /**
-     * PATCH 4 (user: "preview STILL crashes, Android shows app error"):
-     * gating taps on runtimeErrorShown was not enough — the dialog only
-     * appears when the console poller happens to be running and the output
-     * matches the strict error regex; with the console closed a dead runtime
-     * got NO dialog, NO guard, and taps went straight into freed JNI state.
-     * The authoritative dead-runtime signals are checked instead:
-     *   - SDLActivity.mSDLMainFinished: SDL's own thread wrapper sets this
-     *     and calls finish() right after love.main() returns (error exit),
-     *   - this activity finishing/destroyed (restart or editor return).
-     * While ANY of those is true, no touch, click or key reaches the native
-     * side. Also a view-level catch: after finish() Android can still deliver
-     * a few in-flight events; they are swallowed the same way.
-     */
-    /**
-     * PATCH 6 (user: "preview crashes after a touch — this time just worse"):
-     * the real crash is NOT a touch reaching freed JNI state. On a game
-     * error LÖVE keeps running its blue error screen, and a TAP there makes
-     * love.window.showMessageBox park the SDL main thread inside a blocking
-     * messageboxSelection.wait() (SDLActivity.messageboxShowMessageBox).
-     * Our error dialog's BACK TO EDITOR / finish() then tears the runtime
-     * down while that thread is parked mid-dialog → SIGSEGV, the Android
-     * "app error" notification. Every dispatchTouchEvent guard sits ABOVE
-     * this trap, so none of them could ever help — that's why each patch
-     * made it "worse": more dialogs stacked on a parked thread.
-     * The fix: this preview runtime never opens SDL's dialog at all — the
-     * first button ("OK" in love's quit confirmation, "OK"/"Cancel" pair)
-     * is answered instantly, so the runtime loop continues normally and
-     * clean finish() paths work. The message text is still captured in the
-     * console (maybeShowRuntimeError already reads it from the run log).
-     */
-    @Override
-    public int messageboxShowMessageBox(
-            final int flags,
-            final String title,
-            final String message,
-            final int[] buttonFlags,
-            final int[] buttonIds,
-            final String[] buttonTexts,
-            final int[] colors) {
-        Log.d(TAG, "SDL message box auto-answered (preview runtime): " + title);
-        // First button id: LÖVE's error screen uses {"OK", "Cancel"} with
-        // OK = button id 1 ( quits) — returning it unblocks love's loop
-        // immediately, no dialog, no parked thread, no teardown race.
-        return buttonIds != null && buttonIds.length > 0 ? buttonIds[0] : 1;
-    }
-
-    private boolean nativeInputClosed() {
-        if (restartingRuntime || leavingRuntime || isFinishing() || isDestroyed()) return true;
-        try {
-            // PATCH v1.0.2: the SDL3 recreation gate (fixed via the manifest
-            // allow-recreate meta) means a SECOND preview can relaunch the
-            // runtime while the PREVIOUS run's mSDLMainFinished is still
-            // true — it is process-static and only SDL's own recreate flow
-            // clears it after a fresh nativeInitMainThread. Until the new
-            // SDL thread exists, mSDLMainFinished must NOT block input on
-            // this young instance: a stale true would swallow every touch
-            // of the new run ("tap does nothing" / feels broken).
-            if (org.libsdl.app.SDLActivity.mSDLThread != null
-                    && org.libsdl.app.SDLActivity.mSDLMainFinished) {
-                return true;
-            }
-            // PATCH 5: also treat a null/absent SDL thread as dead — between
-            // a hard native exit and mSDLMainFinished being set there is a
-            // gap where events would still be forwarded into freed state.
-            if (org.libsdl.app.SDLActivity.mSDLThread == null
-                    && org.libsdl.app.SDLActivity.mSDLMainFinished) {
-                return true;
-            }
-        } catch (Throwable ignored) {
-            // flag unreadable (very old SDL build) — fall back to dialog gate
-        }
-        return runtimeErrorShown;
-    }
-
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (nativeInputClosed()) return true;
-        return super.dispatchTouchEvent(ev);
-    }
-
-    @Override
-    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
-        if (nativeInputClosed()) return true;
-        return super.dispatchGenericMotionEvent(ev);
-    }
-
-    @Override
-    public boolean dispatchKeyEvent(KeyEvent event) {
-        if (nativeInputClosed()) {
-            // keep system keys (volume etc.) working, swallow game keys
-            int c = event.getKeyCode();
-            if (c == KeyEvent.KEYCODE_VOLUME_UP || c == KeyEvent.KEYCODE_VOLUME_DOWN
-                    || c == KeyEvent.KEYCODE_VOLUME_MUTE) {
-                return super.dispatchKeyEvent(event);
-            }
-            return true;
-        }
-        return super.dispatchKeyEvent(event);
     }
 
     @Override
@@ -1240,9 +1104,9 @@ public class GameActivity extends SDLActivity {
     public void setImmersiveMode(boolean enable) {
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attr = getWindow().getAttributes();
-            // Notch fix (patch 2): both modes keep SHORT_EDGES so the window
-            // lays out under the cutout, and getAttributes() returns a COPY —
-            // setAttributes() is required or the change never lands.
+            // Notch fix (v1.0.3): both modes keep SHORT_EDGES; also note
+            // getAttributes() returns a copy — setAttributes() is required
+            // or the change never lands.
             attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(attr);
         }

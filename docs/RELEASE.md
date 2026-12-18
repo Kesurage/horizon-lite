@@ -1,5 +1,24 @@
 # Release notes & signing
 
+## v1.0.3 (preview/run system ported from original CodeLove)
+
+- The preview/run system is now the ORIGINAL CodeLove's, taken from the
+  upstream repo (engine pins already identical: love 792690b, megasource
+  5118c13): GameActivity is upstream's file with only these deltas —
+  always-on pure-Java log capture, the live Lua-error dialog, notch-safe
+  button insets. All the accumulated touch guards, the SDL message-box
+  auto-answer and the v1.0.2 allow-recreate meta are REMOVED; that meta
+  was the remaining crash: it made SDL re-run love main() in the same
+  process with stale native/Lua state (SIGSEGV). Upstream's flow — gate
+  `System.exit(0)` kills the runtime process, Android relaunches
+  GameActivity fresh — is the user-confirmed-stable behavior
+- Terminal / live error handlers: the console poller is armed at runtime
+  start and keeps capturing (stdout+stderr, full Lua traces) with the
+  console closed; errors surface once per run in a dialog with the
+  file:line extracted, selectable full trace and COPY / BACK TO EDITOR
+- Editor terminal auto-scroll and the v1.0.2 cold-start fixes (themed
+  first frame, SAF restore off the main thread) are retained
+
 ## v1.0.2 (preview relaunch fix, live logs, terminal, cold start)
 
 - Preview no longer dies on the SECOND run with no error on screen: SDL3's
