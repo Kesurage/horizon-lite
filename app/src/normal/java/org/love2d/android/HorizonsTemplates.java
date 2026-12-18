@@ -273,6 +273,25 @@ final class HorizonsTemplates {
         }
     }
 
+    /** True when the template assets carry this plugin id (vendored bundle).
+     *  v1.1.0: ported from the v1.0.3 lineage — HorizonsWorkshop (that
+     *  lineage's file) probes it to mark bundled plugins in its catalog. */
+    static boolean isBundledPlugin(Activity activity, String id) {
+        try {
+            android.content.res.AssetManager assets = activity.getAssets();
+            String[] names = assets.list("horizons-template/lib/" + id);
+            if (names != null && names.length > 0) return true;
+            try (InputStream probe = assets.open("horizons-template/lib/" + id + ".lua")) {
+                probe.close();
+                return true;
+            } catch (IOException single) {
+                return false;
+            }
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     private static boolean copyAssetDir(android.content.res.AssetManager assets,
                                         String assetDir, DirectSafStorage storage,
                                         File parent, String relParent,

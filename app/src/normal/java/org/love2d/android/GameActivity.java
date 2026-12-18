@@ -126,7 +126,10 @@ public class GameActivity extends SDLActivity {
                     // see the static above. The shared channel file is how
                     // the log crosses the process boundary while the
                     // preview runs (the editor tails it live).
-                    HorizonsRunLog.writeChannel(this, value);
+                    // `this` is the anonymous Runnable here, not the
+                    // Activity — capture the outer activity explicitly.
+                    final GameActivity channelHost = GameActivity.this;
+                    HorizonsRunLog.writeChannel(channelHost, value);
                 }
             }
             standaloneConsole.postDelayed(this, 700L);
