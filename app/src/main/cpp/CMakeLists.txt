@@ -87,7 +87,7 @@ if(CODELOVE_PREVIEW_METRICS)
     endif()
     list(REMOVE_ITEM love_sources "src/love.cpp")
     list(APPEND love_sources "${love_generated}")
-    set_property(TARGET love PROPERTIES SOURCES "${love_sources}")
+    set_property(TARGET love PROPERTY SOURCES "${love_sources}")
     target_include_directories(love PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/codelove")
 endif()
 
