@@ -42,7 +42,7 @@ final class HorizonsRunLog {
      *  GameActivity keeps this fresh on every console poll while it runs;
      *  the editor picks it up after the run ends. */
     private static volatile String lastRunLog = "";
-    private static volatile long lastRunAt = 0;
+    private static volatile long lastRunAt = 0;   // in-process handoff age (editor side adopts channel)
 
     // ---------------------------------------------------------------- cross-process LIVE channel
 
@@ -73,8 +73,75 @@ final class HorizonsRunLog {
         lastRunAt = System.currentTimeMillis();
     }
 
-    /** Runtime-process side of the live channel — call from GameActivity's
-     *  poller; writes the shared file the editor tails. */
+    /**
+     * PATCH v1.1.1: line-append channel. The whole-file rewrite had two
+     * races the user saw as "terminal dead": (a) the editor tailed with a
+     * stale length bookmark, so a rewrite SHORTER than the previous run
+     * (or before the file existed) skipped everything new; (b) content
+     * only landed on the 700ms UI poll, so a fast-exiting broken game
+     * often died before its first channel write. Now every completed
+     * runtime line is APPENDED to the channel the moment the pipe delivers
+     * it (NativeRuntimeConsole's line listener), each run begins with a
+     * RUN marker, and readers find the current run's start by scanning for
+     * the LAST marker — no cross-process length bookkeeping at all.
+     */
+    static final String RUN_MARKER_PREFIX = "\n===== RUN ";
+
+    /** Runtime-process side: append one completed output line to the shared
+     *  channel file. Called from the console reader thread via the line
+     *  listener; failures are non-fatal (the post-run handoff still works
+     *  from the in-memory snapshot). */
+    static void appendChannelLine(Activity activity, String line) {
+        if (line == null || line.isEmpty()) return;
+        try {
+            java.io.File out = channelFile(activity);
+            if (out.length() > 1024 * 1024) {
+                // bounded: restart the channel rather than grow forever
+                java.nio.file.Files.write(out.toPath(), new byte[0]);
+            }
+            java.nio.file.Files.write(out.toPath(), (line + "\n").getBytes(StandardCharsets.UTF_8),
+                java.nio.file.StandardOpenOption.CREATE,
+                java.nio.file.StandardOpenOption.APPEND);
+        } catch (java.io.IOException ignored) {
+            // channel unavailable: the editor falls back to the post-run
+            // handoff; never worth crashing a preview over a log write.
+        }
+    }
+
+    /** Runtime-process side: begin a new run section in the channel. */
+    static void beginChannelRun(Activity activity) {
+        try {
+            java.io.File out = channelFile(activity);
+            String marker = RUN_MARKER_PREFIX + new SimpleDateFormat(
+                "HH:mm:ss", Locale.US).format(new Date()) + " =====\n";
+            java.nio.file.Files.write(out.toPath(), marker.getBytes(StandardCharsets.UTF_8),
+                java.nio.file.StandardOpenOption.CREATE,
+                java.nio.file.StandardOpenOption.APPEND);
+        } catch (java.io.IOException ignored) {
+            // channel unavailable this run; lines still append if possible
+        }
+    }
+
+    /** Editor-side: the byte offset where the CURRENT run's content starts
+     *  (just after the last RUN marker). Reading from here gives the whole
+     *  live session regardless of earlier runs in the file. */
+    static long currentRunStart(Activity activity) {
+        try {
+            java.io.File in = channelFile(activity);
+            if (!in.isFile()) return 0;
+            byte[] data = java.nio.file.Files.readAllBytes(in.toPath());
+            String text = new String(data, StandardCharsets.UTF_8);
+            int marker = text.lastIndexOf(RUN_MARKER_PREFIX);
+            if (marker < 0) return 0;
+            int newline = text.indexOf('\n', marker);
+            return newline < 0 ? data.length : Math.min(newline + 1, data.length);
+        } catch (java.io.IOException | OutOfMemoryError e) {
+            return 0;
+        }
+    }
+
+    /** Runtime-process side of the channel — writeChannel stays for the
+     *  poll path (post-run handoff keeps the same semantics). */
     static void writeChannel(Activity activity, String snapshot) {
         if (snapshot == null) return;
         try {
@@ -115,10 +182,19 @@ final class HorizonsRunLog {
         return in.isFile() ? in.length() : 0;
     }
 
-    /** True when a run log exists AND is recent (within 15 min of capture). */
-    static boolean hasRecentRunLog() {
-        return lastRunAt > 0
-            && System.currentTimeMillis() - lastRunAt < 15L * 60L * 1000L;
+    /** Editor side of the post-run gate: a channel file EXISTS with content
+     *  and its mtime is recent. v1.1.1: the old hasRecentRunLog() keyed on a
+     *  static written by the runtime PROCESS — the editor process never saw
+     *  it, so the "no reports show" symptom had a second cause here: the
+     *  LOG flow decided no log existed even when the channel file had one. */
+    static boolean hasRecentRunLog(Activity activity) {
+        try {
+            java.io.File in = channelFile(activity);
+            return in.isFile() && in.length() > 0
+                && System.currentTimeMillis() - in.lastModified() < 15L * 60L * 1000L;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     static String lastRunLog() {
@@ -152,7 +228,7 @@ final class HorizonsRunLog {
     /** Called after a preview returns (resume hook) when the handler is ON. */
     static void maybeAnalyze(final Host host) {
         if (!isEnabled(host.activity())) return;
-        if (!hasRecentRunLog()) return;
+        if (!hasRecentRunLog(host.activity())) return;
         analyze(host, lastRunLog());
     }
 

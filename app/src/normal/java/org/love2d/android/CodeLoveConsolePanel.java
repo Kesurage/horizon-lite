@@ -235,6 +235,46 @@ final class CodeLoveConsolePanel extends LinearLayout {
             Math.max(0, logText.getHeight() - logScroll.getHeight())));
     }
 
+    /** v1.1.1 LIVE console: append one line as it arrives from the runtime
+     *  pipe (called on the UI thread by GameActivity's line listener). The
+     *  snapshot poller stays as the fallback/refresh path; this method is
+     *  what makes the panel scroll continuously WHILE the game runs — the
+     *  Half-Life-style live terminal the preview was missing. Bounded at
+     *  ~600 lines to keep the TextView from growing unbounded in a long
+     *  session (chatty games can out-print a 700ms poll by a lot). */
+    void appendLiveLine(String line) {
+        if (line == null || line.isEmpty()) return;
+        android.text.SpannableStringBuilder text = logText.getText() instanceof
+            android.text.SpannableStringBuilder
+            ? (android.text.SpannableStringBuilder) logText.getText()
+            : new android.text.SpannableStringBuilder(logText.getText());
+        if (text.length() > 0) text.append('\n');
+        text.append(line);
+        // hard cap on the live buffer: trim whole lines from the top
+        int excess = countExcessLines(text, 600);
+        if (excess > 0) text.delete(0, nthLineEnd(text, excess));
+        logText.setText(text);
+        logScroll.post(() -> logScroll.scrollTo(0,
+            Math.max(0, logText.getHeight() - logScroll.getHeight())));
+    }
+
+    private static int countExcessLines(CharSequence text, int cap) {
+        int lines = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') lines++;
+        }
+        int total = text.length() > 0 ? lines + 1 : 0;
+        return Math.max(0, total - cap);
+    }
+
+    private static int nthLineEnd(CharSequence text, int n) {
+        int seen = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n' && ++seen == n) return i + 1;
+        }
+        return text.length();
+    }
+
     static LinearLayout iconButton(Context context, int icon,
                                    int color, Runnable action,
                                    String description, int sizeDp) {

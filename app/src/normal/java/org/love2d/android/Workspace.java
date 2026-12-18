@@ -432,17 +432,22 @@ public final class Workspace {
         }
     }
 
-    /** Pulls the final channel file into the static handoff (editor side).
+    /** Pulls the final channel content into the static handoff (editor side).
      *  GameActivity's in-process copy never reaches THIS process, so the
-     *  channel file is the authority. */
+     *  channel file is the authority. v1.1.1: reads from the CURRENT run's
+     *  marker onward (the channel is now an append log across runs). */
     private void adoptFinalRunLog() {
         try {
             java.io.File in = HorizonsRunLog.channelFile(activity);
             if (in.isFile()) {
+                long start = HorizonsRunLog.currentRunStart(activity);
                 byte[] data = java.nio.file.Files.readAllBytes(in.toPath());
-                if (data.length > 0) {
-                    HorizonsRunLog.recordRunLog(new String(data,
-                        java.nio.charset.StandardCharsets.UTF_8));
+                if (data.length > start) {
+                    String content = new String(data, (int) start, data.length - (int) start,
+                        java.nio.charset.StandardCharsets.UTF_8).trim();
+                    if (!content.isEmpty()) {
+                        HorizonsRunLog.recordRunLog(content);
+                    }
                 }
             }
         } catch (java.io.IOException ignored) {
@@ -456,7 +461,7 @@ public final class Workspace {
     /** Terminal toggle: if turning ON with no fresh run log, the offline
      *  handler asks to start the preview first (so a log exists to scan). */
     void onLogAgentToggled(boolean on) {
-        if (on && !HorizonsRunLog.hasRecentRunLog()) {
+        if (on && !HorizonsRunLog.hasRecentRunLog(activity)) {
             HorizonsRunLog.offlineStartFlow(logAgentHost());
         }
     }
@@ -464,7 +469,7 @@ public final class Workspace {
     /** Resume-after-preview hook: armed = enabled AND a fresh captured log. */
     private void runLogAgentIfArmed() {
         if (!HorizonsRunLog.isEnabled(activity)) return;
-        if (!HorizonsRunLog.hasRecentRunLog()) return;
+        if (!HorizonsRunLog.hasRecentRunLog(activity)) return;
         HorizonsRunLog.maybeAnalyze(logAgentHost());
     }
 
@@ -3886,7 +3891,11 @@ public final class Workspace {
         stopRunLogTail();
         editor.setConsoleBadge("RUN");
         editor.appendLog("[run] preview starting — live log tailing on.", Workspace.SHEET_GOLD);
-        final long bookmark = HorizonsRunLog.channelLength(activity);
+        // v1.1.1: start from the CURRENT run's marker (written by the
+        // runtime at launch), not the file's stale total length — the old
+        // bookmark made the editor miss the run's start when the channel
+        // was shorter than the previous run or the file was absent.
+        final long bookmark = HorizonsRunLog.currentRunStart(activity);
         final Activity tailActivity = activity;
         runLogTail = new Thread(() -> {
             try {

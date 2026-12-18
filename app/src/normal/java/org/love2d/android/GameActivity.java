@@ -226,10 +226,29 @@ public class GameActivity extends SDLActivity {
                 args = new String[]{"--renderers", renderer, project};
             }
             try {
-                nativeConsole = new NativeRuntimeConsole();
+                nativeConsole = new NativeRuntimeConsole(line -> {
+                    // v1.1.1 LIVE console: every completed runtime line —
+                    // print() output, Lua error traces — crosses to the
+                    // editor process the moment the pipe delivers it, and
+                    // reaches the floating panel if open. The C side
+                    // (ConsoleShim.h) keeps stdout unbuffered so lines are
+                    // in the pipe immediately.
+                    final GameActivity host = GameActivity.this;
+                    if (host.isFinishing() || host.isDestroyed()) return;
+                    HorizonsRunLog.appendChannelLine(host, line);
+                    if (host.standaloneConsoleOpen && host.standaloneConsole != null) {
+                        host.runOnUiThread(() -> host.appendLiveConsoleLine(line));
+                    }
+                    host.maybeShowRuntimeErrorLine(line);
+                });
             } catch (Exception e) {
                 Log.e(TAG, "Unable to capture runtime output", e);
             }
+            // v1.1.1: start the channel's run section at launch, so the
+            // editor's tail sees a clean run boundary even if the game
+            // dies before the first line.
+            HorizonsRunLog.beginChannelRun(this);
+            HorizonsRunLog.recordRunLog("");
         }
 
         super.onCreate(savedInstanceState);
@@ -695,12 +714,71 @@ public class GameActivity extends SDLActivity {
             layoutStandaloneConsole();
             standaloneConsole.requestApplyInsets();
             standaloneConsole.post(this::layoutStandaloneConsole);
+            // v1.1.1 FIX (user: "terminal in preview opens with nothing but
+            // the fps"): the old flow compared the snapshot against
+            // lastStandaloneConsole — which the CLOSED-panel poller branch
+            // had already refreshed — so setOutput() never ran on open and
+            // the panel opened with whatever text was there at creation
+            // (usually nothing). Always push a fresh snapshot on open, and
+            // force the stats row so the FPS readout is current too.
             updateStandaloneConsole();
+            lastStandaloneConsole = null;
+            String value = nativeConsole != null ? nativeConsole.snapshot() : "";
+            if (value == null || value.isEmpty()) {
+                value = CodeLoveLocale.wrap(this).getString(R.string.cl_console_waiting);
+            }
+            standaloneConsole.setOutput(value);
+            updateRuntimeStats();
         }
         // v1.0.3 port: re-arm in BOTH branches — the original stopped the
         // poller dead when the console closed, which also stopped the log
         // capture (the live error handler source). Capture is pure Java.
         standaloneConsole.postDelayed(standaloneConsolePoller, 700L);
+    }
+
+    /** v1.1.1: append one LIVE line to the floating console panel (called
+     *  on the UI thread from the console reader's line listener). Keeps
+     *  the panel pinned to the newest output without waiting for the
+     *  700ms snapshot poll, so the terminal scrolls WHILE the game runs. */
+    private void appendLiveConsoleLine(String line) {
+        if (standaloneConsole == null || !standaloneConsoleOpen) return;
+        standaloneConsole.appendLiveLine(line);
+    }
+
+    /** v1.1.1: per-line live error detection (reader thread). The old
+     *  snapshot-based maybeShowRuntimeError fired only on the 700ms poll
+     *  AND only when the snapshot text CHANGED — a fast-exiting broken
+     *  game could die before ever triggering it, and the trace was lost
+     *  at process exit in the stdio buffer. Lines now arrive one by one;
+     *  the first line matching the Lua error pattern (with an
+     *  Error/error word in the run) raises the dialog and — the "crashes
+     *  on preview if anything is wrong" fix — auto-opens the console so
+     *  the full trace is visibly streaming. */
+    private void maybeShowRuntimeErrorLine(String line) {
+        if (runtimeErrorShown || line == null || line.isEmpty()) return;
+        boolean sawErrorWord = line.contains("Error") || line.contains("error")
+            || line.contains("traceback") || line.contains("Traceback");
+        if (!sawErrorWord) return;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("([A-Za-z0-9_/.-]+\\.lua):(\\d+):\\s*([^\n]+)")
+                .matcher(line);
+        if (!m.find()) return;
+        // v1.1.1: errors must NOT hard-crash the preview unnoticed — open
+        // the floating console so the trace streams in live, then raise the
+        // one-per-run dialog from the accumulated snapshot.
+        if (!standaloneConsoleOpen) {
+            runOnUiThread(() -> {
+                if (!standaloneConsoleOpen && !isFinishing() && !isDestroyed()) {
+                    setStandaloneConsoleOpen(true);
+                }
+            });
+        }
+        runtimeErrorShown = true;
+        // dialog now (or on next poll) from the full accumulated trace
+        String snapshot = nativeConsole != null ? nativeConsole.snapshot() : null;
+        if (snapshot != null && !snapshot.isEmpty()) {
+            runOnUiThread(() -> maybeShowRuntimeError(snapshot));
+        }
     }
 
     /** Exibe a saida capturada do processo nativo. */

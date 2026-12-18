@@ -35,7 +35,8 @@ if(CODELOVE_PREVIEW_METRICS)
     set(metrics_original "${MEGA_LOVE}/src/modules/graphics/wrap_Graphics.cpp")
     set(metrics_header "${CMAKE_CURRENT_SOURCE_DIR}/codelove/PreviewMetrics.h")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${metrics_original}" "${metrics_header}")
+        "${metrics_original}" "${metrics_header}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/codelove/ConsoleShim.h")
     file(READ "${metrics_original}" metrics_source)
     set(metrics_anchor "luax_catchexcept(L, [&]() { instance()->present(L); });")
     string(FIND "${metrics_source}" "${metrics_anchor}" metrics_index)
@@ -47,7 +48,7 @@ if(CODELOVE_PREVIEW_METRICS)
         metrics_source "${metrics_source}")
     set(metrics_generated "${CMAKE_CURRENT_BINARY_DIR}/codelove_wrap_Graphics.cpp")
     file(WRITE "${metrics_generated}"
-        "// CodeLove altered preview wrapper; original LÖVE notice retained below.\n#include \"${metrics_header}\"\n${metrics_source}")
+        "// CodeLove altered preview wrapper; original LÖVE notice retained below.\n#include \"${CMAKE_CURRENT_SOURCE_DIR}/codelove/PreviewMetrics.h\"\n#include \"${CMAKE_CURRENT_SOURCE_DIR}/codelove/ConsoleShim.h\"\n${metrics_source}")
     get_target_property(metrics_sources love_graphics_root SOURCES)
     list(FIND metrics_sources "src/modules/graphics/wrap_Graphics.cpp" metrics_source_index)
     if(metrics_source_index EQUAL -1)
@@ -56,8 +57,40 @@ if(CODELOVE_PREVIEW_METRICS)
     list(REMOVE_ITEM metrics_sources "src/modules/graphics/wrap_Graphics.cpp")
     list(APPEND metrics_sources "${metrics_generated}")
     set_property(TARGET love_graphics_root PROPERTY SOURCES "${metrics_sources}")
-    target_include_directories(love_graphics_root PRIVATE "${MEGA_LOVE}/src/modules/graphics")
+    target_include_directories(love_graphics_root PRIVATE "${MEGA_LOVE}/src/modules/graphics"
+        "${CMAKE_CURRENT_SOURCE_DIR}/codelove")
 endif()
+
+# v1.1.1 ConsoleShim: a second generated wrapper (love.cpp) installs the
+# unbuffered-stdout shim BEFORE main() runs — the generated wrapper's static
+# initializer (from ConsoleShim.h) runs at library load, ahead of any print.
+# Same pinned-submodule pattern as the metrics wrapper above.
+if(CODELOVE_PREVIEW_METRICS)
+    set(love_original "${MEGA_LOVE}/src/love.cpp")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${love_original}")
+    file(READ "${love_original}" love_source)
+    set(love_anchor "#include \"common/version.h\"")
+    string(FIND "${love_source}" "${love_anchor}" love_index)
+    if(love_index EQUAL -1)
+        message(FATAL_ERROR "CodeLove console shim: upstream love.cpp changed")
+    endif()
+    string(REPLACE "${love_anchor}"
+        "#include \"${CMAKE_CURRENT_SOURCE_DIR}/codelove/ConsoleShim.h\"\n#include \"common/version.h\""
+        love_source "${love_source}")
+    set(love_generated "${CMAKE_CURRENT_BINARY_DIR}/codelove_love.cpp")
+    file(WRITE "${love_generated}"
+        "// CodeLove altered love.cpp; original LÖVE notice retained below.\n${love_source}")
+    get_target_property(love_sources love SOURCES)
+    list(FIND love_sources "src/love.cpp" love_source_index)
+    if(love_source_index EQUAL -1)
+        message(FATAL_ERROR "CodeLove console shim: original love source not found")
+    endif()
+    list(REMOVE_ITEM love_sources "src/love.cpp")
+    list(APPEND love_sources "${love_generated}")
+    set_property(TARGET love PROPERTIES SOURCES "${love_sources}")
+    target_include_directories(love PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/codelove")
+endif()
+
 
 
 add_dependencies(love_android love OpenAL)

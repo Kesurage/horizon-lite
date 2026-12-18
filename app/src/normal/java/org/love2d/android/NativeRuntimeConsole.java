@@ -6,14 +6,40 @@ import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
-/** Process-local, bounded stdout/stderr capture for the standalone runtime. */
+/**
+ * Process-local, bounded stdout/stderr capture for the standalone runtime.
+ *
+ * PATCH v1.1.1 (user: "terminal shows nothing while I play — only fps"):
+ * two changes make the capture LIVE.
+ *  (a) The reader thread no longer only appends to an in-memory tail — it
+ *      invokes a lineListener callback on every completed line, the moment
+ *      it is read from the pipe. NativeRuntimeConsole is created BEFORE
+ *      super.onCreate() starts LÖVE, so lines reach listeners while the
+ *      game runs, not only after the next 700ms UI poll.
+ *  (b) The native side (ConsoleShim.h via the generated love.cpp wrapper)
+ *      now sets stdout/stderr unbuffered, so each print() line is in the
+ *      pipe immediately instead of sitting in a 4KB stdio buffer until
+ *      process exit — the actual root cause of the empty console.
+ * The in-memory tail + snapshot() stay for the floating console panel and
+ * the post-run analysis.
+ */
 final class NativeRuntimeConsole implements AutoCloseable {
     private static final int LIMIT = 32768;
+    /** Listener receives each completed line as it arrives. */
+    interface LineListener { void onLine(String line); }
+
     private final StringBuilder tail = new StringBuilder();
+    private final StringBuilder lineBuf = new StringBuilder();
+    private LineListener lineListener;
     private FileDescriptor savedOut, savedErr, readEnd, writeEnd;
     private Thread reader;
 
     NativeRuntimeConsole() throws Exception {
+        this(null);
+    }
+
+    NativeRuntimeConsole(LineListener listener) throws Exception {
+        lineListener = listener;
         try {
             savedOut = Os.dup(FileDescriptor.out);
             savedErr = Os.dup(FileDescriptor.err);
@@ -43,10 +69,41 @@ final class NativeRuntimeConsole implements AutoCloseable {
                     tail.append(buffer, 0, count);
                     if (tail.length() > LIMIT) tail.delete(0, tail.length() - LIMIT);
                 }
+                // v1.1.1: dispatch each completed line immediately. Partial
+                // trailing data (no newline yet) waits in lineBuf for the rest.
+                synchronized (lineBuf) {
+                    lineBuf.append(buffer, 0, count);
+                    dispatchCompleteLines();
+                }
             }
         } catch (Exception ignored) {
             // Do not write to stderr from the capture thread.
         }
+    }
+
+    private void dispatchCompleteLines() {
+        int nl;
+        while ((nl = lineBuf.indexOf("\n")) >= 0) {
+            String line = lineBuf.substring(0, nl);
+            lineBuf.delete(0, nl + 1);
+            if (lineListener != null) {
+                try {
+                    lineListener.onLine(clean(line));
+                } catch (Exception ignored) {
+                    // a broken listener must never kill the capture thread
+                }
+            }
+        }
+    }
+
+    /** Same noise filter as snapshot(): drop the two known chatty lines,
+     *  strip the [LOVE] prefix. */
+    private static String clean(String line) {
+        if (line.startsWith("Trying to create directory '")
+                && line.endsWith("'")
+                && (line.endsWith("/files/save'") || line.endsWith("/files/game'"))) return null;
+        if (line.equals("pixel format wanted SDL_PIXELFORMAT_RGBA8888 (1), got SDL_PIXELFORMAT_RGBA8888 (1)")) return null;
+        return line.startsWith("[LOVE] ") ? line.substring(7) : line;
     }
 
     String snapshot() {
@@ -54,12 +111,10 @@ final class NativeRuntimeConsole implements AutoCloseable {
             String raw = tail.toString();
             StringBuilder visible = new StringBuilder();
             for (String line : raw.split("\\n", -1)) {
-                if (line.startsWith("Trying to create directory '")
-                        && line.endsWith("'")
-                        && (line.endsWith("/files/save'") || line.endsWith("/files/game'"))) continue;
-                if (line.equals("pixel format wanted SDL_PIXELFORMAT_RGBA8888 (1), got SDL_PIXELFORMAT_RGBA8888 (1)")) continue;
+                String cleaned = clean(line);
+                if (cleaned == null) continue;
                 if (visible.length() > 0) visible.append('\n');
-                visible.append(line.startsWith("[LOVE] ") ? line.substring(7) : line);
+                visible.append(cleaned);
             }
             return visible.toString();
         }
