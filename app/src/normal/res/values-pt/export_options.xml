@@ -49,7 +49,7 @@
     <string name="cl_export_error_type">Tipo de erro: %1$s</string>
     <string name="cl_export_error_validate">Verifique a identidade do jogo e as configurações da chave de assinatura.</string>
     <string name="cl_export_error_archive">Verifique o acesso à pasta do projeto, os nomes dos arquivos e o espaço disponível.</string>
-    <string name="cl_export_error_runtime">Não foi possível preparar o runtime. Verifique o espaço disponível e a instalação do CodeLove.</string>
+    <string name="cl_export_error_runtime">Não foi possível preparar o runtime. Verifique o espaço disponível e a instalação do Horizon-Lite.</string>
     <string name="cl_export_error_assembly">Verifique o ícone do jogo, os arquivos do projeto, a arquitetura e o espaço disponível.</string>
     <string name="cl_export_error_key">Não foi possível abrir a chave de assinatura. Verifique a senha e a cópia de segurança da chave.</string>
     <string name="cl_export_error_sign">Falha na assinatura ou na verificação da assinatura do APK. Verifique a chave e o espaço disponível.</string>
