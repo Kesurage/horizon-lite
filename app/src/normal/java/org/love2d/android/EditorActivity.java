@@ -33,6 +33,10 @@ public final class EditorActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // v1.3.1: record uncaught exceptions (the default handler still
+        // runs) so "crashes on clicking anything" can be READ from the
+        // device instead of guessed at from a sandbox with no logcat.
+        CrashNote.install(this);
         // The editor owns its insets; the SDL runtime keeps its existing window policy.
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);

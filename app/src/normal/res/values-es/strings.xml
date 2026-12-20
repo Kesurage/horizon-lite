@@ -292,4 +292,6 @@
     <string name="cl_sign_bank_3">Aún no hay claves registradas. Las claves aparecen aquí al crearlas o restaurarlas desde el diálogo de exportación.</string>
     <string name="cl_sign_bank_4">Exportar copia</string>
     <string name="cl_sign_bank_5">Contraseña para la clave de %1$s</string>
+    <string name="cl_crash_note_1">Recuperado de un problema: %1$s</string>
+    <string name="cl_crash_note_2">Último problema registrado: %1$s — envía esta línea para arreglarlo rápido</string>
 </resources>

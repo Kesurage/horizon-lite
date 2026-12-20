@@ -1085,6 +1085,19 @@ public final class Workspace {
         version.setTextColor(COLOR_MUTED);
         version.setGravity(Gravity.CENTER);
         content.addView(version, new LinearLayout.LayoutParams(-1, -2));
+
+        // v1.3.1 diagnostics: if the app EVER records a crash, it is shown
+        // right here in Settings — no logcat, no guessing. Absent when clean.
+        String lastCrash = CrashNote.last(activity);
+        if (lastCrash != null) {
+            TextView crash = new TextView(activity);
+            crash.setText(activity.getString(R.string.cl_crash_note_2, lastCrash));
+            crash.setTextSize(11);
+            crash.setTextColor(0xFFFFA6A6);
+            crash.setGravity(Gravity.CENTER);
+            crash.setPadding(0, dp(6), 0, 0);
+            content.addView(crash, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private View settingsSocialButton(int drawable, String name, String url) {
@@ -2929,9 +2942,15 @@ public final class Workspace {
             }
             // v1.3.0 key bank export (4107): needs the pending password
             // captured by the bank UI's own prompt.
-            if (GameSigningKeyBankUi.handleBankExportResult(
-                    activity, requestCode, resultCode, data)) {
-                return;
+            // v1.3.1: guarded — result dispatch runs for EVERY pick; a
+            // failure here must not kill the editor.
+            try {
+                if (GameSigningKeyBankUi.handleBankExportResult(
+                        activity, requestCode, resultCode, data)) {
+                    return;
+                }
+            } catch (Throwable t) {
+                CrashNote.record(activity, "bank export result", t);
             }
         }
         if (GameExportDialog.handleIconResult(activity, requestCode, resultCode, data)) return;

@@ -43,7 +43,19 @@ final class GameSigningKeyBankUi {
 
     private GameSigningKeyBankUi() {}
 
+    /** v1.3.1: crash surface guard — the bank dialog is reached from the
+     *  signing dialog; a resource/theme failure there must never kill the
+     *  app. Record what happened so the user can see WHY instead of a
+     *  silent restart. */
     static void show(Activity activity) {
+        try {
+            showImpl(activity);
+        } catch (Throwable t) {
+            CrashNote.record(activity, "key-bank open", t);
+        }
+    }
+
+    private static void showImpl(Activity activity) {
         final float density = activity.getResources().getDisplayMetrics().density;
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);

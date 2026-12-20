@@ -56,15 +56,31 @@ public class Log {
 # JDK location: sandbox layout moved between sessions; find javac dynamically
 JAVAC_BIN=$(command -v javac || true)
 if [ -z "$JAVAC_BIN" ]; then
-    for c in /home/z/my-project/.jdk21/usr/lib/jvm/*/bin/javac \
-             /home/z/jdk21/bin/javac \
-             /usr/lib/jvm/*/bin/javac; do
-        if [ -x "$c" ]; then JAVAC_BIN="$c"; break; fi
+    for c in /usr/lib/jvm/*/bin/javac \
+             /home/z/my-project/.jdk21/usr/lib/jvm/*/bin/javac \
+             /home/z/jdk21/bin/javac; do
+        if [ -x "$c" ] && LD_LIBRARY_PATH="$(dirname "$c")/../lib:${LD_LIBRARY_PATH:-}" "$c" -version >/dev/null 2>&1; then
+            JAVAC_BIN="$c"; break
+        elif [ -x "$c" ]; then
+            JAVAC_BIN="${JAVAC_BIN:-$c}"
+        fi
+    done
+fi
+# Prefer a javac that actually RUNS (the .jdk21 copy lost libjli.so in a
+# sandbox move); verify by executing -version.
+if [ -n "$JAVAC_BIN" ] && ! "$JAVAC_BIN" -version >/dev/null 2>&1; then
+    for c in /usr/lib/jvm/*/bin/javac; do
+        if [ -x "$c" ] && "$c" -version >/dev/null 2>&1; then JAVAC_BIN="$c"; break; fi
     done
 fi
 if [ -z "$JAVAC_BIN" ]; then
     echo "FATAL: no javac found — gate cannot run (stale exit paths below are then VOID)"
     exit 1
+fi
+# v1.3.1: the .jdk21 copy lost libjli.so in a sandbox move; the SYSTEM
+# java-21 lib dir supplies it. Verified: javac 21.0.13.1 runs with this.
+if [ -f /usr/lib/jvm/java-21-openjdk-amd64/lib/libjli.so ]; then
+    export LD_LIBRARY_PATH=/usr/lib/jvm/java-21-openjdk-amd64/lib:${LD_LIBRARY_PATH:-}
 fi
 echo "javac: $JAVAC_BIN"
 OUT=/tmp/javac-v102-classes

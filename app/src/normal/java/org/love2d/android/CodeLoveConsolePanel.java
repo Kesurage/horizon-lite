@@ -261,6 +261,16 @@ final class CodeLoveConsolePanel extends LinearLayout {
      *  session (chatty games can out-print a 700ms poll by a lot). */
     void appendLiveLine(String line) {
         if (line == null || line.isEmpty()) return;
+        try {
+            appendLiveLineImpl(line);
+        } catch (Throwable t) {
+            // v1.3.1: a trace line must NEVER take the app down; record and keep going.
+            CrashNote.record(getContext() instanceof Activity
+                ? (Activity) getContext() : null, "live console append", t);
+        }
+    }
+
+    private void appendLiveLineImpl(String line) {
         android.text.SpannableStringBuilder text = logText.getText() instanceof
             android.text.SpannableStringBuilder
             ? (android.text.SpannableStringBuilder) logText.getText()
