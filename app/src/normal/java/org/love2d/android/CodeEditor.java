@@ -648,7 +648,7 @@ final class CodeEditor {
         soraInput.setVisibility(noFile ? View.GONE : View.VISIBLE);
         footerDivider.setVisibility(noFile ? View.GONE : View.VISIBLE);
         footer.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        if (noFile) title.setText("CodeLove");
+        if (noFile) title.setText("Horizon-Lite");
     }
 
     private void snapshotActiveTab() {

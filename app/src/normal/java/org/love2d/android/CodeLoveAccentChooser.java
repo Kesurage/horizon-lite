@@ -30,7 +30,7 @@ final class CodeLoveAccentChooser {
         header.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), 0);
         panel.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView brand = label(activity, "CODELOVE", 11, Workspace.COLOR_FOLDER);
+        TextView brand = label(activity, "HORIZON-LITE", 11, Workspace.COLOR_FOLDER);
         brand.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(brand);
         TextView title = label(activity, activity.getString(R.string.cl_accent), 20, Workspace.COLOR_TEXT);

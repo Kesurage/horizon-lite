@@ -2,11 +2,11 @@
 
 ## 1. Open the studio
 
-Open `app/index.html` (or the standalone `download/horizons-lite/index.html`). You see: files on the left, the editor in the middle, **Preview** on the right, and a Console/Debug/Inspect dock at the bottom. It runs from a single file — save it anywhere, open it offline, it works.
+Open the app. You see: the project tree on the left, the editor in the middle, and the console dock. Projects live in real folders on your device (SAF) — open one with **☰ → Select main folder**, or import a `.love` archive.
 
-## 2. Run the sample
+## 2. Run your game
 
-Press **▶ Run** (or Ctrl+Enter). The preview boots the sample: a bouncing ball, 60 fps. Open the **Debug** tab — FPS, draw calls. Open **Inspect** — the game's globals. That's the whole loop: edit → Run → look.
+Press **▶ Play**. The game boots on the real LÖVE runtime; the console shows `print` output live. That's the whole loop: edit → Play → look.
 
 ## 3. Make it yours
 
@@ -34,11 +34,11 @@ function love.update(dt)
 end
 ```
 
-Mouse/touch: click in the preview — `love.mousepressed(x, y, button, istouch)` fires. On a phone the touch arrives there too.
+Touch: tap the game — `love.mousepressed(x, y, button, istouch)` fires on device too.
 
 ## 5. Assets
 
-Sidebar → **Assets** → **＋ upload**, choose a PNG. Then:
+Put your PNGs, fonts and sounds into the project folder (tree → **＋ Add** → **New folder**, or copy files in with your file manager) and load them:
 
 ```lua
 function love.load()
@@ -51,12 +51,11 @@ end
 
 ## 6. Start a real project
 
-**＋ Project** → pick a template (Pong, Clicker, Shooter, Platformer…). Each is a complete readable game — open `main.lua` and read it top to bottom; they're written to teach.
+**＋ Add** → **New file** in the project root — start with `main.lua` (LÖVE runs it directly). Add `conf.lua` for window settings, then whatever folders your game needs. Want a library? Sidebar → **LIB** (Workshop) installs classic LÖVE libraries (g3d, bump, STI, anim8…) into your `lib/` in one tap.
 
 ## 7. Save & share
 
-- Your project auto-saves in the browser. **Export** produces a `mygame.love` — a real LÖVE project zip that runs on desktop LÖVE 11.5 unchanged.
-- The AI (**✦ AI** or Ctrl+I): paste a Gemini/GLM/etc. key, use **Talk** to ask questions, or **Build** mode: "make a breakout game" — it writes the files and runs it.
+- Your project lives in a real SAF folder on your device. **Export** produces a `mygame.love` — a real LÖVE project zip that runs on desktop LÖVE 12 unchanged — or a standalone signed APK you can install anywhere.
 
 ## 8. Learn the engine
 

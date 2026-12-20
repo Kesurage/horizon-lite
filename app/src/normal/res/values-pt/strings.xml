@@ -39,7 +39,6 @@
     <string name="cl_close">Fechar</string>
     <string name="cl_licenses">Licenças</string>
     <string name="cl_acknowledgements">Agradecimentos</string>
-    <string name="cl_developed_by">Desenvolvido por %1$s</string>
     <string name="cl_credits_full">O Horizons-Lite é um projeto derivado (fork) do LÖVE para Android, modificado para trazer um ambiente de trabalho completo dentro do próprio app: pastas e arquivos, editor de código, jogo ao vivo e console.\n\nTodo o motor que executa os jogos é o LÖVE (love2d.org), um framework livre para jogos 2D feito e mantido pela equipe LOVE Development Team e por muitos colaboradores. O Horizons-Lite só existe graças a esse trabalho. Muito obrigado!\n\nO Horizons-Lite é uma versão modificada e não é o LÖVE original. Ele não é afiliado nem endossado pelo projeto LÖVE.\n\nO LÖVE é distribuído sob a licença zlib, e o app usa outras bibliotecas livres, cada uma com a sua licença. Toque em \"Licenças\" para ler todos os avisos.</string>
     <string name="cl_license_fallback">O arquivo de licenças (%1$s) não foi encontrado neste aplicativo.\n\nLicença do LÖVE: zlib. Copyright (c) 2006-2024 LOVE Development Team. Veja love2d.org.</string>
     <string name="cl_move_panel">Mover painel para o outro lado</string>
@@ -284,9 +283,7 @@
     <string name="cl_accent_teal">Turquesa</string>
     <string name="cl_accent_orange">Laranja</string>
     <string name="cl_accent_pink">Rosa</string>
-    <string name="cl_settings_terms">Termos de serviço</string>
     <string name="cl_settings_licenses_credits">Licenças e créditos</string>
-    <string name="cl_settings_link_failed">Não foi possível abrir o link.</string>
 <string name="cl_sign_bank_1">Banco de chaves</string>
     <string name="cl_sign_bank_2">Todas as chaves de assinatura criadas ou restauradas neste dispositivo. Exporte qualquer uma como .p12 cifrado para o seu próprio armazenamento ou nuvem — a senha é pedida novamente por segurança, nunca guardada.</string>
     <string name="cl_sign_bank_3">Ainda não há chaves registradas. As chaves aparecem aqui ao criá-las ou restaurá-las no diálogo de exportação.</string>

@@ -761,7 +761,7 @@ public final class Workspace {
 
         TextView name = new TextView(activity);
         projectTitle = name;
-        name.setText(activeProject != null ? activeProject.getName() : "CodeLove");
+        name.setText(activeProject != null ? activeProject.getName() : "Horizon-Lite");
         bindAppearance(() -> name.setTextColor(COLOR_TEXT));
         name.setTextSize(15);
         // Do not push the project name to a second line when adding export.
@@ -1050,39 +1050,20 @@ public final class Workspace {
     }
 
     private void addSettingsFooter(LinearLayout content) {
-        LinearLayout social = new LinearLayout(activity);
-        social.setGravity(Gravity.CENTER);
-        social.setOrientation(LinearLayout.HORIZONTAL);
-        social.addView(settingsSocialButton(R.drawable.cl_social_discord, "Discord",
-            "https://discord.gg/YGR2f76urQ"), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout.LayoutParams githubParams = new LinearLayout.LayoutParams(dp(48), dp(48));
-        githubParams.leftMargin = dp(20);
-        social.addView(settingsSocialButton(R.drawable.cl_social_github, "GitHub",
-            "https://github.com/joa-no/CodeLove"), githubParams);
-        content.addView(social, new LinearLayout.LayoutParams(-1, -2));
-
+        // v1.4.1: social buttons (Discord/GitHub) and the Terms link removed —
+        // they pointed at the upstream CodeLove project, not this app.
         LinearLayout legal = new LinearLayout(activity);
         legal.setGravity(Gravity.CENTER);
         legal.setOrientation(LinearLayout.HORIZONTAL);
-        TextView terms = settingsFooterLink(R.string.cl_settings_terms, () ->
-            openSettingsLink("https://github.com/joa-no/CodeLove/blob/66ef26cecb9dfc2f6e687f830d53668931eb68b1/TERMS.md"));
         TextView credits = settingsFooterLink(R.string.cl_settings_licenses_credits, () -> {
             if (settingsDialog != null) settingsDialog.dismiss();
             showAbout();
         });
-        legal.addView(terms, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView separator = new TextView(activity);
-        separator.setText("·");
-        separator.setTextColor(COLOR_MUTED);
-        separator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        legal.addView(separator, new LinearLayout.LayoutParams(-2, -2));
-        legal.addView(credits, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams legalParams = new LinearLayout.LayoutParams(-1, -2);
-        legalParams.topMargin = dp(4);
-        content.addView(legal, legalParams);
+        legal.addView(credits, new LinearLayout.LayoutParams(-1, -2));
+        content.addView(legal, new LinearLayout.LayoutParams(-1, -2));
 
         TextView version = new TextView(activity);
-        version.setText("CodeLove " + BuildConfig.VERSION_NAME);
+        version.setText("Horizon-Lite " + BuildConfig.VERSION_NAME);
         version.setTextSize(12);
         version.setTextColor(COLOR_MUTED);
         version.setGravity(Gravity.CENTER);
@@ -1102,21 +1083,6 @@ public final class Workspace {
         }
     }
 
-    private View settingsSocialButton(int drawable, String name, String url) {
-        LinearLayout button = new LinearLayout(activity);
-        button.setGravity(Gravity.CENTER);
-        button.setBackground(box(COLOR_FIELD, 12, false));
-        android.widget.ImageView image = new android.widget.ImageView(activity);
-        image.setImageResource(drawable);
-        image.setColorFilter(COLOR_FOLDER);
-        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        button.addView(image, new LinearLayout.LayoutParams(dp(25), dp(25)));
-        setButtonHint(button, name);
-        button.setFocusable(true);
-        button.setOnClickListener(v -> openSettingsLink(url));
-        return button;
-    }
-
     private TextView settingsFooterLink(int label, Runnable action) {
         TextView link = new TextView(activity);
         link.setText(label);
@@ -1128,14 +1094,6 @@ public final class Workspace {
         link.setFocusable(true);
         link.setOnClickListener(v -> action.run());
         return link;
-    }
-
-    private void openSettingsLink(String url) {
-        try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (android.content.ActivityNotFoundException | SecurityException e) {
-            CodeLoveNotice.error(activity, R.string.cl_settings_link_failed);
-        }
     }
 
     private View buildSettingsRow(int iconKind, String name, String description,
@@ -1763,7 +1721,7 @@ public final class Workspace {
     }
 
     private void showAbout() {
-        ui.showAbout("joa-no", activity.getString(R.string.cl_credits_full),
+        ui.showAbout(activity.getString(R.string.cl_credits_full),
             new String[] {"CodeLove / Sora Editor", "GPL-3.0-only", "Runtime / zlib", "LÖVE / ENet / LuaHTTPS", activity.getString(R.string.cl_license_native), activity.getString(R.string.cl_license_jvm), activity.getString(R.string.cl_license_kotlin), "Android NDK / LLVM"},
             new String[] {readAssetText("codelove-licenses.txt"),
                 readAssetText("codelove-own-license.txt"), readAssetText("runtime-own-license.txt"),
@@ -2701,13 +2659,8 @@ public final class Workspace {
         List<Runnable> actions = new ArrayList<Runnable>();
         labels.add(activity.getString(R.string.cl_add_file_in, folder.getName()));
         actions.add(() -> newFile(folder));
-        labels.add("New game file (choose type)");
-        actions.add(() -> HorizonsTemplates.chooseType(activity,
-                typeId -> newTypedFile(folder, typeId)));
         labels.add(activity.getString(R.string.cl_add_folder_in, folder.getName()));
         actions.add(() -> newFolder(folder));
-        labels.add("New Horizons game project (full template)");
-        actions.add(this::newHorizonsProject);
         labels.add(activity.getString(R.string.cl_change_main_folder));
         actions.add(this::addExistingProject);
         labels.add(activity.getString(R.string.cl_love_import));
@@ -3343,30 +3296,6 @@ public final class Workspace {
             });
     }
 
-    /** Typed file creation: name + boilerplate placed in the right folder. */
-    private void newTypedFile(final File folder, final String typeId) {
-        ui.askText("New " + typeId + " file",
-                HorizonsTemplates.defaultName(typeId),
-                activity.getString(R.string.cl_create),
-                text -> FileOps.checkName(folder, FileOps.withDefaultExtension(text)),
-                text -> {
-                    String name = FileOps.withDefaultExtension(text).replace(".lua", "");
-                    if (name.isEmpty()) return;
-                    String rel = HorizonsTemplates.relativePath(typeId, name);
-                    String content = HorizonsTemplates.boilerplate(typeId, name);
-                    File file = createRelativeFile(folder, rel, content);
-                    if (file == null) {
-                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-                        return;
-                    }
-                    enterProjectOf(file);
-                    expanded.add(folder.getAbsolutePath());
-                    renderTree();
-                    openInEditor(file);
-                    toast("created " + rel);
-                });
-    }
-
     /** Creates file at rel (may contain folders) under folder, writing content. */
     private File createRelativeFile(File folder, String rel, String content) {
         String[] parts = rel.split("/");
@@ -3410,37 +3339,6 @@ public final class Workspace {
             }
         }
         return file;
-    }
-
-    /** Materializes the full horizons game template into the current project. */
-    private void newHorizonsProject() {
-        final File project = activeProject;
-        if (project == null) {
-            toast(activity.getString(R.string.cl_export_project_required));
-            return;
-        }
-        CodeLoveModal.confirm(activity, "New Horizons game project",
-                "Write the full game template (main.lua, lib/horizons framework, game/, data/, input/) into "
-                        + project.getName() + "? Existing files with the same names are replaced.",
-                "Create",
-                () -> {
-                    StringBuilder log = new StringBuilder();
-                    final DirectSafStorage storage = activeSafStorage;
-                    new Thread(() -> {
-                        final boolean ok = HorizonsTemplates.materializeProject(activity, storage, project, log);
-                        activity.runOnUiThread(() -> {
-                            if (ok) {
-                                renderTree();
-                                File main = childFile(project, "main.lua");
-                                if (main != null) openInEditor(main);
-                                toast("horizons project created");
-                            } else {
-                                CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-                            }
-                        });
-                    }, "horizons-template").start();
-                },
-                () -> { });
     }
 
     private File childFile(File dir, String name) {
@@ -3743,7 +3641,7 @@ public final class Workspace {
             activeProject = null;
             activeSafStorage = null;
             playing = false;
-            projectTitle.setText("CodeLove");
+            projectTitle.setText("Horizon-Lite");
             placeholder.setVisibility(View.VISIBLE);
             updatePlayButton();
             editor.setStorage(null);
@@ -3852,7 +3750,7 @@ public final class Workspace {
         if (activeSafStorage != null && activeSafStorage.contains(project)) {
             return activeSafStorage.getDisplayName();
         }
-        return project == null ? "CodeLove" : project.getName();
+        return project == null ? "Horizon-Lite" : project.getName();
     }
 
     private void selectDirectProject(DirectSafStorage storage) {

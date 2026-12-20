@@ -2,40 +2,36 @@
 
 **A native Lua & LÖVE game studio for Android — CodeLove's next chapter, built for one open-world game.**
 
-horizons-lite takes the CodeLove 1.3.0 source (which we co-created) as its foundation and grows it into the engine we need: the same code-first Android studio you know — editor, runtime, console, exporter — plus a **game framework** (Defold-style project layout, Godot-style nodes) and a **BYOK AI assistant** (DeepSeek / Gemini / GLM / OpenRouter / Ollama) that can build files for you.
+horizons-lite takes the CodeLove 1.3.0 source (which we co-created) as its foundation and grows it into the engine we need: the same code-first Android studio you know — editor, runtime, console, exporter — plus a **Workshop** of ready LÖVE libraries you can install into any project with one tap.
 
 > Base: CodeLove by joa-no (GPL-3.0), used with permission as a continuation of our own work.
-> Runs LÖVE 11.5 (zlib) via the love-android native runtime. Not affiliated with the LÖVE project or Defold.
+> Runs LÖVE 12.0-dev via the love-android native runtime (upstream `love2d/love` main). Not affiliated with the LÖVE project or Defold.
 
 ## What horizons-lite adds on top of CodeLove
 
 | Feature | What it does |
 | --- | --- |
-| **Horizons game framework** (`lib/horizons`) | Godot-style node tree, Defold-style scenes + project layout, chunked infinite world, camera, items, inventory, input map, save system — Lua on LÖVE |
-| **Starter open-world game** | Don't-Starve-like top-down: harvest trees/rocks/bushes, item drops, hotbar inventory, eating, day/night, autosave — ready to extend |
-| **Typed file creation** | + → "New game file (choose type)" → Entity / Scene / World layer / Item / UI / Config / Script — lands in the right folder with runnable boilerplate |
-| **New Horizons game project** | + → one tap writes the whole structured template into your project folder |
-| **AI assistant (BYOK)** | Talk mode (LÖVE/framework expert) and Build mode (agent that writes `-- FILE:` blocks and applies them into your project; "full access" applies + opens automatically) |
-| **Local model support** | Ollama / LM Studio endpoints (cleartext enabled for localhost) — AI offline, free |
+| **Workshop** (`LIB` button) | One-tap install/uninstall of classic LÖVE libraries into the project's `lib/` — g3d, Menori, hump, bump.lua, STI, STALKER-X, anim8, tiny-ecs, lighter, shadows, json.lua, lurker — vendored, works offline |
 
 Everything CodeLove had stays: Lua syntax editor (Sora), SAF project folders, in-game console, `.love` import/export, offline per-game APK/AAB export, themes, languages (EN/PT/ES).
+
+Projects stay **true to the LÖVE engine structure**: `conf.lua` and `main.lua` at the root, whatever files and folders your game needs — the editor imposes no template layout. (The `horizons` node/scene framework and starter game from earlier versions live on in git history, tag `v1.4.0`.)
 
 ## Repository layout
 
 ```
 app/                     the Android app (CodeLove base + horizons additions)
-  src/normal/java/…/     editor: Workspace, HorizonsTemplates, HorizonsAi, …
+  src/normal/java/…/     editor: Workspace, HorizonsTemplates (Workshop installer), …
   src/main/cpp/          LÖVE native runtime (love + megasource submodules)
-  src/normal/assets/horizons-template/   the game template (framework + starter game)
+  src/normal/assets/horizons-template/lib/   vendored Workshop libraries
 docs/
-  HORIZONS_FRAMEWORK.md  the framework API guide (what the AI also knows)
   ENGINE_MANUAL.md       LÖVE-from-zero manual (+ PDF)
   codelove-upstream/     archived upstream docs
 webapp/                  companion single-file web IDE (browser testing of Lua code)
 tools/                   build & validation scripts (from upstream, extended)
 signing/                 release keystore (personal project key — see docs/RELEASE.md)
-vendor/love2d/           reference source snapshot (LÖVE 11.5 tag)
-submodules               love + megasource at the CodeLove 1.3.0 pins
+vendor/love2d/           reference source snapshot
+submodules               love + megasource pins
 ```
 
 ## Building the APK
@@ -57,7 +53,7 @@ Requirements: JDK 17, Android SDK platform 37, NDK 27.3.13750724, CMake + Ninja.
 
 ## The game this engine is built for
 
-Open-world top-down (galaxy-scale ambitions, chunked streaming), Minecraft-ish survival loop, world items, Don't Starve Together vibe. The template in `app/src/normal/assets/horizons-template/` is the starting skeleton: chunk generation rules in `game/world/biomes.lua`, entities as nodes in `game/entities/`, items as data in `data/items/`, balance in `data/config/balance.lua`. Extend it — or open the AI assistant, switch to Build, and describe what you want.
+Open-world top-down (galaxy-scale ambitions, chunked streaming), Minecraft-ish survival loop, world items, Don't Starve Together vibe. Plain LÖVE project structure — `main.lua`, your modules, your folders — plus Workshop libraries (g3d for 3D, bump for collision, STI for Tiled maps) when you want them.
 
 ## License
 

@@ -1,281 +1,25 @@
 package org.love2d.android;
 
 import android.app.Activity;
-import android.app.Dialog;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
-import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 /**
- * Horizons-Lite typed file creation + game project scaffolding.
+ * Installs Workshop plugins from the vendored template assets
+ * (horizons-template/lib) into a project's lib/.
  *
- * Choosing a file type auto-places the new file in the Defold-style layout
- * (game/entities, game/scenes, data/items...) and fills in a runnable
- * boilerplate that uses the horizons framework (lib/horizons).
+ * v1.4.1: the typed "new game file" chooser and the full-project template
+ * were removed from the app — project structure stays true to the LÖVE
+ * engine (conf.lua / main.lua at the root, plain files and folders).
+ * This class now only serves the Workshop's plugin install path.
  */
 final class HorizonsTemplates {
     private HorizonsTemplates() {}
 
-    static final String[] TYPE_IDS = {
-        "script", "entity", "scene", "biome", "item", "ui", "data", "plain"
-    };
-    static final String[] TYPE_LABELS = {
-        "Script — game module",
-        "Entity — world object (Godot-style node)",
-        "Scene — full screen / level",
-        "World layer — chunk generation rules",
-        "Item — item definition",
-        "UI — HUD / menu screen",
-        "Config — balance table",
-        "Plain file — no template"
-    };
-    static final String[] TYPE_FOLDERS = {
-        "game",
-        "game/entities",
-        "game/scenes",
-        "game/world",
-        "data/items",
-        "game/ui",
-        "data/config",
-        ""
-    };
-    static final String[] TYPE_DEFAULT_NAMES = {
-        "mymodule", "slime", "mylevel", "desert", "gem", "shop", "difficulty", "notes"
-    };
-
-    interface TypePicked {
-        void onPicked(String typeId);
-    }
-
-    /** Show the type chooser (Horizons-styled sheet). */
-    static void chooseType(Activity activity, TypePicked callback) {
-        LinearLayout body = new LinearLayout(activity);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(activity, 20), dp(activity, 22), dp(activity, 20), dp(activity, 16));
-        body.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
-        body.setClipToOutline(true);
-
-        TextView brand = text(activity, "HORIZONS-LITE", 11, Workspace.COLOR_FOLDER);
-        brand.setLetterSpacing(0.18f);
-        body.addView(brand);
-        TextView heading = text(activity, "New game file", 20, Workspace.COLOR_TEXT);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setPadding(0, dp(activity, 6), 0, 0);
-        body.addView(heading);
-        TextView desc = text(activity, "Pick what to create — it lands in the right folder with starter code.",
-                13, Workspace.COLOR_MUTED);
-        desc.setPadding(0, dp(activity, 8), 0, dp(activity, 6));
-        body.addView(desc);
-
-        ScrollView scroll = new ScrollView(activity);
-        LinearLayout list = new LinearLayout(activity);
-        list.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < TYPE_IDS.length; i++) {
-            final String typeId = TYPE_IDS[i];
-            LinearLayout card = new LinearLayout(activity);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setClickable(true);
-            card.setFocusable(true);
-            card.setBackground(background(activity, Workspace.COLOR_FIELD, 12, true));
-            TextView name = text(activity, TYPE_LABELS[i], 14, Workspace.COLOR_TEXT);
-            name.setTypeface(Typeface.DEFAULT_BOLD);
-            name.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 2));
-            TextView where = text(activity, targetHint(typeId), 12, Workspace.COLOR_MUTED);
-            where.setPadding(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
-            card.addView(name);
-            card.addView(where);
-            card.setOnClickListener(v -> {
-                dialogRef.dismiss();
-                callback.onPicked(typeId);
-            });
-            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-            cardParams.topMargin = dp(activity, 8);
-            list.addView(card, cardParams);
-        }
-        scroll.addView(list, new ViewGroup.LayoutParams(-1, -2));
-        body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        dialog.setContentView(body);
-        dialog.setCanceledOnTouchOutside(true);
-        dialogRef = dialog;
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setDimAmount(0.65f);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            int width = activity.getResources().getDisplayMetrics().widthPixels;
-            window.setLayout(Math.min(width - dp(activity, 32), dp(activity, 440)),
-                    WindowManager.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    private static Dialog dialogRef;
-
-    static String targetHint(String typeId) {
-        for (int i = 0; i < TYPE_IDS.length; i++) {
-            if (TYPE_IDS[i].equals(typeId)) {
-                String folder = TYPE_FOLDERS[i];
-                return (folder.isEmpty() ? "project root" : folder + "/") + TYPE_DEFAULT_NAMES[i] + ".lua";
-            }
-        }
-        return "";
-    }
-
-    static int indexOf(String typeId) {
-        for (int i = 0; i < TYPE_IDS.length; i++) {
-            if (TYPE_IDS[i].equals(typeId)) return i;
-        }
-        return 0;
-    }
-
-    static String defaultName(String typeId) {
-        return TYPE_DEFAULT_NAMES[indexOf(typeId)];
-    }
-
-    static String relativePath(String typeId, String name) {
-        String folder = TYPE_FOLDERS[indexOf(typeId)];
-        return folder.isEmpty() ? name + ".lua" : folder + "/" + name + ".lua";
-    }
-
-    /** Boilerplate Lua for the chosen type, using the horizons framework. */
-    static String boilerplate(String typeId, String name) {
-        switch (typeId) {
-            case "entity":
-                return "-- game/entities/" + name + ".lua — world entity (Godot-style node)\n"
-                    + "local hz = require(\"lib.horizons\")\n"
-                    + "local Node = hz.Node\n\n"
-                    + "local " + Name(name) + " = setmetatable({}, { __index = Node })\n"
-                    + Name(name) + ".__index = " + Name(name) + "\n\n"
-                    + "function " + Name(name) + ".new(x, y)\n"
-                    + "\tlocal self = Node.new(\"" + name + "\")\n"
-                    + "\tsetmetatable(self, " + Name(name) + ")\n"
-                    + "\tself.x, self.y = x, y\n"
-                    + "\tself.spawn_key = key\n"
-                    + "\treturn self\n"
-                    + "end\n\n"
-                    + "function " + Name(name) + ":process(dt)\n"
-                    + "\t-- game logic here; self.x/self.y are world pixels\n"
-                    + "end\n\n"
-                    + "function " + Name(name) + ":draw()\n"
-                    + "\thz.render.draw_shadow(self.x, self.y + 6, 12)\n"
-                    + "\tlove.graphics.setColor(200, 120, 60)\n"
-                    + "\tlove.graphics.circle(\"fill\", self.x, self.y, 10)\n"
-                    + "\tlove.graphics.setColor(255, 255, 255)\n"
-                    + "end\n\n"
-                    + "return " + Name(name) + "\n";
-            case "scene":
-                return "-- game/scenes/" + name + ".lua — scene (Defold-collection style)\n"
-                    + "local hz = require(\"lib.horizons\")\n\n"
-                    + "hz.scenes.define(\"game.scenes." + name + "\", function()\n"
-                    + "\tlocal Node = hz.Node\n"
-                    + "\tlocal root = Node.new(\"" + name + "_root\")\n\n"
-                    + "\tfunction root:process(dt)\n"
-                    + "\t\t-- update game state\n"
-                    + "\tend\n\n"
-                    + "\tfunction root:draw()\n"
-                    + "\t\tlove.graphics.print(\"" + name + "\", 20, 20)\n"
-                    + "\tend\n\n"
-                    + "\tfunction root:on_key(key)\n"
-                    + "\t\t-- switch back: hz.scenes.switch_to(\"game.scenes.world\")\n"
-                    + "\tend\n\n"
-                    + "\treturn root\n"
-                    + "end)\n";
-            case "biome":
-                return "-- game/world/" + name + ".lua — added to biomes rules\n"
-                    + "-- Copy this table INTO game/world/biomes.lua to enable the biome\n"
-                    + "-- (the world picks one per region by large-scale noise):\n\n"
-                    + "--[[\n"
-                    + name + " = {\n"
-                    + "\tname = \"" + cap(name) + "\",\n"
-                    + "\ttiles = {\n"
-                    + "\t\t{ id = \"grass\", weight = 8 },\n"
-                    + "\t\t{ id = \"dirt\", weight = 2 },\n"
-                    + "\t},\n"
-                    + "\tscatter = {\n"
-                    + "\t\t{ entity = \"tree\", chance = 0.02 },\n"
-                    + "\t\t{ entity = \"rock\", chance = 0.02 },\n"
-                    + "\t},\n"
-                    + "},\n"
-                    + "]]\n";
-            case "item":
-                return "-- data/items/" + name + ".lua — auto-registered at boot\n"
-                    + "return {\n"
-                    + "\tid = \"" + name + "\",\n"
-                    + "\tname = \"" + cap(name) + "\",\n"
-                    + "\tstack = 20,\n"
-                    + "\tcolor = { 190, 120, 200 },\n"
-                    + "\t-- food = 10,  -- uncomment to make it edible\n"
-                    + "}\n";
-            case "ui":
-                return "-- game/ui/" + name + ".lua — HUD/menu node (screen space)\n"
-                    + "local hz = require(\"lib.horizons\")\n"
-                    + "local Node = hz.Node\n\n"
-                    + "local " + Name(name) + " = setmetatable({}, { __index = Node })\n"
-                    + Name(name) + ".__index = " + Name(name) + "\n\n"
-                    + "function " + Name(name) + ".new()\n"
-                    + "\tlocal self = Node.new(\"" + name + "\")\n"
-                    + "\tsetmetatable(self, " + Name(name) + ")\n"
-                    + "\treturn self\n"
-                    + "end\n\n"
-                    + "function " + Name(name) + ":draw()\n"
-                    + "\tlocal w, h = love.graphics.getWidth(), love.graphics.getHeight()\n"
-                    + "\tlove.graphics.setColor(10, 12, 20, 0.6)\n"
-                    + "\tlove.graphics.rectangle(\"fill\", 12, 70, 220, 28, 8)\n"
-                    + "\tlove.graphics.setColor(255, 255, 255)\n"
-                    + "\tlove.graphics.print(\"" + name + "\", 20, 76)\n"
-                    + "end\n\n"
-                    + "return " + Name(name) + "\n";
-            case "data":
-                return "-- data/config/" + name + ".lua — tune numbers here\n"
-                    + "-- Loaded at boot by lib/horizons when referenced from balance.lua\n"
-                    + "return {\n"
-                    + "\t-- example values; wire them into your systems\n"
-                    + "\t enabled = true,\n"
-                    + "\tmultiplier = 1.0,\n"
-                    + "}\n";
-            case "plain":
-                return "-- " + name + ".lua\n\n";
-            default:
-                return "-- game/" + name + ".lua — plain game module\n"
-                    + "local hz = require(\"lib.horizons\")\n\n"
-                    + "local " + Name(name) + " = {}\n\n"
-                    + "function " + Name(name) + ".update(dt)\n"
-                    + "end\n\n"
-                    + "return " + Name(name) + "\n";
-        }
-    }
-
-    /** Copy the horizons-template assets into a project folder (SAF or plain). */
-    static boolean materializeProject(Activity activity, DirectSafStorage storage,
-                                      File project, StringBuilder log) {
-        try {
-            return copyAssetDir(activity.getAssets(), "horizons-template",
-                    storage, project, "", log);
-        } catch (IOException e) {
-            if (log != null) log.append("asset copy failed: ").append(e.getMessage()).append('\n');
-            return false;
-        }
-    }
-
-    /** True when the template assets carry this plugin id (vendored bundle).
-     *  v1.1.0: ported from the v1.0.3 lineage — HorizonsWorkshop (that
-     *  lineage's file) probes it to mark bundled plugins in its catalog. */
+    /** True when the template assets carry this plugin id (vendored bundle). */
     static boolean isBundledPlugin(Activity activity, String id) {
         try {
             android.content.res.AssetManager assets = activity.getAssets();
@@ -292,8 +36,8 @@ final class HorizonsTemplates {
         }
     }
 
-    /** v1.4.0: restored from v1.0.0 — installs a plugin from the vendored
-     *  template assets into the project's lib/ (Workshop install). */
+    /** Installs a plugin from the vendored template assets into the
+     *  project's lib/ (Workshop install). */
     static boolean materializePlugin(Activity activity, DirectSafStorage storage,
                                       File project, String id, StringBuilder log) {
         try {
@@ -407,40 +151,5 @@ final class HorizonsTemplates {
         while ((n = in.read(chunk)) > 0) buffer.write(chunk, 0, n);
         in.close();
         return buffer.toByteArray();
-    }
-
-    // ---------------------------------------------------------------- helpers
-    private static String Name(String lua) {
-        // sanitize into a Lua identifier for class names
-        String id = lua.replaceAll("[^A-Za-z0-9]", "");
-        if (id.isEmpty()) id = "Thing";
-        if (Character.isDigit(id.charAt(0))) id = "X" + id;
-        return id;
-    }
-
-    private static String cap(String s) {
-        if (s == null || s.isEmpty()) return s;
-        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
-    }
-
-    private static TextView text(Activity activity, String value, int size, int color) {
-        TextView view = new TextView(activity);
-        view.setText(value);
-        view.setTextColor(color);
-        view.setTextSize(size);
-        return view;
-    }
-
-    private static GradientDrawable background(Activity activity, int color,
-                                               int radius, boolean border) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(dp(activity, radius));
-        if (border) bg.setStroke(Math.max(1, dp(activity, 1)), Workspace.COLOR_BORDER);
-        return bg;
-    }
-
-    private static int dp(Activity activity, float size) {
-        return Math.round(size * activity.getResources().getDisplayMetrics().density);
     }
 }

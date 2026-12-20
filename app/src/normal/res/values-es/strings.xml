@@ -39,7 +39,6 @@
     <string name="cl_close">Cerrar</string>
     <string name="cl_licenses">Licencias</string>
     <string name="cl_acknowledgements">Agradecimientos</string>
-    <string name="cl_developed_by">Desarrollado por %1$s</string>
     <string name="cl_credits_full">Horizons-Lite es una versión modificada (fork) de LÖVE para Android que integra un entorno completo: carpetas y archivos, editor de código, ejecución de juegos y consola.\n\nEl motor que ejecuta los juegos es LÖVE (love2d.org), un framework libre para juegos 2D mantenido por LOVE Development Team y muchos colaboradores. Horizons-Lite existe gracias a su trabajo. ¡Muchas gracias!\n\nHorizons-Lite es una versión modificada y no es el LÖVE original. No está afiliado ni respaldado por el proyecto LÖVE.\n\nLÖVE se distribuye bajo la licencia zlib. La aplicación también utiliza otras bibliotecas libres, cada una con su licencia. Toca \"Licencias\" para leer todos los avisos.</string>
     <string name="cl_license_fallback">No se encontró el archivo de licencias (%1$s) en esta aplicación.\n\nLicencia de LÖVE: zlib. Copyright (c) 2006-2024 LOVE Development Team. Consulta love2d.org.</string>
     <string name="cl_move_panel">Mover el panel al otro lado</string>
@@ -284,9 +283,7 @@
     <string name="cl_accent_teal">Turquesa</string>
     <string name="cl_accent_orange">Naranja</string>
     <string name="cl_accent_pink">Rosa</string>
-    <string name="cl_settings_terms">Términos del servicio</string>
     <string name="cl_settings_licenses_credits">Licencias y créditos</string>
-    <string name="cl_settings_link_failed">No se pudo abrir el enlace.</string>
 <string name="cl_sign_bank_1">Banco de claves</string>
     <string name="cl_sign_bank_2">Todas las claves de firma creadas o restauradas en este dispositivo. Exporta cualquiera como .p12 cifrado a tu propio almacenamiento o nube — la contraseña se pide de nuevo por seguridad, nunca se guarda.</string>
     <string name="cl_sign_bank_3">Aún no hay claves registradas. Las claves aparecen aquí al crearlas o restaurarlas desde el diálogo de exportación.</string>

@@ -99,7 +99,7 @@ final class GameExportDialog {
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 12));
         TextView brand = new TextView(activity);
-        brand.setText("CODELOVE");
+        brand.setText("HORIZON-LITE");
         brand.setTextColor(Workspace.COLOR_FOLDER);
         brand.setTextSize(11);
         brand.setTypeface(Typeface.DEFAULT_BOLD);

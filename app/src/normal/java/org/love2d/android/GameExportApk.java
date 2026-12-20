@@ -343,7 +343,7 @@ final class GameExportApk {
         String detail = activity.getString(hint) + "\n\n"
             + activity.getString(R.string.cl_export_error_stage, activity.getString(stage)) + "\n"
             + activity.getString(R.string.cl_export_error_type, type) + "\n"
-            + "CodeLove " + BuildConfig.VERSION_NAME;
+            + "Horizon-Lite " + BuildConfig.VERSION_NAME;
         CodeLoveModal.exportError(activity, detail, bundle);
     }
 
