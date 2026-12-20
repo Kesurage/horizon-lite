@@ -293,9 +293,9 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_settings_terms">Terms of service</string>
     <string name="cl_settings_licenses_credits">Licenses and credits</string>
     <string name="cl_settings_link_failed">Could not open the link.</string>
-</resources>
-    <string name="cl_sign_bank_1">Key bank</string>
+<string name="cl_sign_bank_1">Key bank</string>
     <string name="cl_sign_bank_2">Every signing key this device created or restored. Export any of them as an encrypted .p12 to your own storage or cloud — the password is asked again for safety, never stored.</string>
     <string name="cl_sign_bank_3">No keys registered yet. Keys appear here when you create or restore one from the export dialog.</string>
     <string name="cl_sign_bank_4">Export backup</string>
     <string name="cl_sign_bank_5">Password for the key of %1$s</string>
+</resources>

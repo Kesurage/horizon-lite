@@ -287,9 +287,9 @@
     <string name="cl_settings_terms">Termos de serviço</string>
     <string name="cl_settings_licenses_credits">Licenças e créditos</string>
     <string name="cl_settings_link_failed">Não foi possível abrir o link.</string>
-</resources>
-    <string name="cl_sign_bank_1">Banco de chaves</string>
+<string name="cl_sign_bank_1">Banco de chaves</string>
     <string name="cl_sign_bank_2">Todas as chaves de assinatura criadas ou restauradas neste dispositivo. Exporte qualquer uma como .p12 cifrado para o seu próprio armazenamento ou nuvem — a senha é pedida novamente por segurança, nunca guardada.</string>
     <string name="cl_sign_bank_3">Ainda não há chaves registradas. As chaves aparecem aqui ao criá-las ou restaurá-las no diálogo de exportação.</string>
     <string name="cl_sign_bank_4">Exportar cópia</string>
     <string name="cl_sign_bank_5">Senha para a chave de %1$s</string>
+</resources>
