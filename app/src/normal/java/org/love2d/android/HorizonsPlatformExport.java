@@ -28,12 +28,14 @@ import java.io.OutputStream;
  * workflow. Android builds stay in GameExportDialog; this panel offers:
  *
  * - PC (Windows): the .love file zipped with a launcher for the official
- *   LÖVE 11.5 win64 binaries (cloud-build workflow or a PC friend).
+ *   LÖVE 11.5 win64 binaries (cloud-build workflow or a PC friend). A 12.0
+ *   desktop runtime is not shipped as an official release yet — 11.5 is the
+ *   compatibility target desktop users already have installed.
  * - Linux: the .love plus an AppImage-style launcher note for LÖVE 11.5.
  * - Web: the .love bundled into a love.js 11.4.1 runtime — playable in any
  *   browser without a build machine (compatibility build).
  * - macOS / iOS: marked HELD — Xcode toolchain cannot run on Android;
- *   the panel explains the path (cloud build, then AI-guided signing).
+ *   the panel explains the path (cloud build, then signing on the Mac).
  *
  * Every target stages the .love bundle the same way GameExportPackage does,
  * then wraps it for the platform.
@@ -101,9 +103,9 @@ final class HorizonsPlatformExport {
             exportBundle(activity, storage, projectName, "web", "zip");
         });
         addPlatform(activity, options, "macOS — HELD", "needs Apple toolchain: build on a Mac "
-                + "or cloud CI; the AI explains the steps", "MAC", null);
+                + "or cloud CI (see docs/GETTING_STARTED.md)", "MAC", null);
         addPlatform(activity, options, "iOS — HELD", "needs Xcode + Apple developer account; "
-                + "the AI explains the steps", "iOS", null);
+                + "build on a Mac or cloud CI", "iOS", null);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(options, new ScrollView.LayoutParams(-1, -2));

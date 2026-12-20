@@ -133,8 +133,13 @@ public class GameActivity extends SDLActivity {
 
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            // Notch fix (v1.0.3, ported to embed v1.4.2): exported games lay
+            // out under the cutout in both modes, mirroring the normal flavor
+            // — NEVER clipped the content into the cutout-safe region and
+            // made windowed games look cropped/uneven on notched devices.
             attrs.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attrs);
             shortEdgesMode = false;
         }
         if (delayedUri != null) {
@@ -322,12 +327,11 @@ public class GameActivity extends SDLActivity {
     public void setImmersiveMode(boolean enable) {
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attr = getWindow().getAttributes();
-
-            if (enable) {
-                attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            } else {
-                attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
-            }
+            // Notch fix (v1.0.3, ported to embed v1.4.2): both modes keep
+            // SHORT_EDGES; getAttributes() returns a copy — setAttributes()
+            // is required or the change never lands.
+            attr.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attr);
         }
 
         shortEdgesMode = enable;

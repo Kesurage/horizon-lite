@@ -435,15 +435,23 @@ public final class Workspace {
     /** Pulls the final channel content into the static handoff (editor side).
      *  GameActivity's in-process copy never reaches THIS process, so the
      *  channel file is the authority. v1.1.1: reads from the CURRENT run's
-     *  marker onward (the channel is now an append log across runs). */
+     *  marker onward (the channel is now an append log across runs).
+     *  v1.4.2 RAM fix: read only the tail since the run marker instead of
+     *  the whole (up to 1 MB) file into memory. */
     private void adoptFinalRunLog() {
         try {
             java.io.File in = HorizonsRunLog.channelFile(activity);
             if (in.isFile()) {
                 long start = HorizonsRunLog.currentRunStart(activity);
-                byte[] data = java.nio.file.Files.readAllBytes(in.toPath());
-                if (data.length > start) {
-                    String content = new String(data, (int) start, data.length - (int) start,
+                long len = in.length();
+                if (len > start) {
+                    int delta = (int) Math.min(len - start, 1024 * 1024);
+                    byte[] data = new byte[delta];
+                    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(in, "r")) {
+                        raf.seek(start);
+                        raf.readFully(data);
+                    }
+                    String content = new String(data,
                         java.nio.charset.StandardCharsets.UTF_8).trim();
                     if (!content.isEmpty()) {
                         HorizonsRunLog.recordRunLog(content);

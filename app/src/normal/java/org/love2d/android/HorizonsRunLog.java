@@ -124,17 +124,29 @@ final class HorizonsRunLog {
 
     /** Editor-side: the byte offset where the CURRENT run's content starts
      *  (just after the last RUN marker). Reading from here gives the whole
-     *  live session regardless of earlier runs in the file. */
+     *  live session regardless of earlier runs in the file.
+     *  v1.4.2 RAM fix: reads BACKWARD from the tail in a bounded window
+     *  (the marker lives at most a few runs back) instead of decoding the
+     *  whole file into a String; called once per run start, but the old
+     *  full-file decode also showed up in memory traces. */
     static long currentRunStart(Activity activity) {
         try {
             java.io.File in = channelFile(activity);
             if (!in.isFile()) return 0;
-            byte[] data = java.nio.file.Files.readAllBytes(in.toPath());
+            long len = in.length();
+            long window = Math.min(len, 256L * 1024L);
+            long from = len - window;
+            byte[] data = new byte[(int) window];
+            try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(in, "r")) {
+                raf.seek(from);
+                raf.readFully(data);
+            }
             String text = new String(data, StandardCharsets.UTF_8);
             int marker = text.lastIndexOf(RUN_MARKER_PREFIX);
-            if (marker < 0) return 0;
+            if (marker < 0) return window >= len ? 0 : from + window;
             int newline = text.indexOf('\n', marker);
-            return newline < 0 ? data.length : Math.min(newline + 1, data.length);
+            if (newline < 0) return len;
+            return from + Math.min(newline + 1, window);
         } catch (java.io.IOException | OutOfMemoryError e) {
             return 0;
         }
@@ -155,22 +167,34 @@ final class HorizonsRunLog {
     }
 
     /** Editor-side live tail: returns only the content newer than the
-     *  given byte length, or null when nothing new / channel absent. */
+     *  given byte length, or null when nothing new / channel absent.
+     *  v1.4.2 RAM fix: reads ONLY the delta bytes since the bookmark with
+     *  a positioned RandomAccessFile — the old whole-file readAllBytes
+     *  allocated the ENTIRE channel (up to the 1 MB cap) on every 700 ms
+     *  poll, and the matching full-file String decode doubled it; that
+     *  allocation churn is the "RAM increases with every trace line" the
+     *  user measured (allocator fragmentation grows RSS even when GC
+     *  reclaims the objects). The delta read costs O(new bytes) instead
+     *  of O(channel). */
     static String readChannelSince(Activity activity, long alreadyRead) {
         try {
             java.io.File in = channelFile(activity);
             if (!in.isFile()) return null;
             long len = in.length();
             if (len <= alreadyRead) return null;
-            byte[] data = java.nio.file.Files.readAllBytes(in.toPath());
-            if (data.length <= alreadyRead) return null;
-            // align to a line boundary so half-written tails are not printed
-            int end = data.length;
-            for (int i = data.length - 1; i >= alreadyRead; i--) {
-                if (data[i] == '\n') { end = i + 1; break; }
+            try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(in, "r")) {
+                int delta = (int) Math.min(len - alreadyRead, 1024 * 1024);
+                byte[] data = new byte[delta];
+                raf.seek(alreadyRead);
+                raf.readFully(data);
+                // align to a line boundary so half-written tails are not printed
+                int end = data.length;
+                for (int i = data.length - 1; i >= 0; i--) {
+                    if (data[i] == '\n') { end = i + 1; break; }
+                }
+                if (end <= 0) return null;
+                return new String(data, 0, end, StandardCharsets.UTF_8);
             }
-            return new String(data, (int) alreadyRead, end - (int) alreadyRead,
-                StandardCharsets.UTF_8);
         } catch (java.io.IOException | OutOfMemoryError e) {
             return null;
         }
