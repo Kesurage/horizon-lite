@@ -292,6 +292,46 @@ final class HorizonsTemplates {
         }
     }
 
+    /** v1.4.0: restored from v1.0.0 — installs a plugin from the vendored
+     *  template assets into the project's lib/ (Workshop install). */
+    static boolean materializePlugin(Activity activity, DirectSafStorage storage,
+                                      File project, String id, StringBuilder log) {
+        try {
+            android.content.res.AssetManager assets = activity.getAssets();
+            String folderAsset = "horizons-template/lib/" + id;
+            String[] names = assets.list(folderAsset);
+            if (names != null && names.length > 0) {
+                File lib = ensureFolder(storage, project, "lib");
+                if (lib == null) {
+                    if (log != null) log.append("cannot create lib/ in project\n");
+                    return false;
+                }
+                File target = ensureFolder(storage, lib, id);
+                if (target == null) {
+                    if (log != null) log.append("cannot create lib/").append(id).append('\n');
+                    return false;
+                }
+                return copyAssetDir(assets, folderAsset, storage, target, "lib/" + id, log);
+            }
+            String singleAsset = "horizons-template/lib/" + id + ".lua";
+            try (InputStream probe = assets.open(singleAsset)) {
+                probe.close();
+            } catch (IOException single) {
+                if (log != null) log.append("plugin not in template: ").append(id).append('\n');
+                return false;
+            }
+            File lib = ensureFolder(storage, project, "lib");
+            if (lib == null) {
+                if (log != null) log.append("cannot create lib/ in project\n");
+                return false;
+            }
+            return copyAssetFile(assets, singleAsset, storage, lib, "lib/" + id + ".lua", log);
+        } catch (IOException e) {
+            if (log != null) log.append("plugin copy failed: ").append(e.getMessage()).append('\n');
+            return false;
+        }
+    }
+
     private static boolean copyAssetDir(android.content.res.AssetManager assets,
                                         String assetDir, DirectSafStorage storage,
                                         File parent, String relParent,

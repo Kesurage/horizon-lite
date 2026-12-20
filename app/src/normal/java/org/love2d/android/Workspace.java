@@ -480,7 +480,7 @@ public final class Workspace {
             public String readFile(String relPath) {
                 try {
                     File f = activeProject == null ? null : resolveRelativeFile(activeProject, relPath);
-                    return f == null ? null : readFileForAi(f);
+                    return f == null ? null : readProjectFileRaw(f);
                 } catch (Exception e) {
                     return null;
                 }
@@ -819,23 +819,25 @@ public final class Workspace {
         settingsLp.leftMargin = dp(5);
         header.addView(settingsButton, settingsLp);
 
-        // Horizons AI assistant (BYOK)
-        LinearLayout aiButton = new LinearLayout(activity);
-        aiButton.setGravity(Gravity.CENTER);
-        bindAppearance(() -> aiButton.setBackground(box(COLOR_FIELD, 10, false)));
-        TextView aiLabel = new TextView(activity);
-        aiLabel.setText("AI");
-        aiLabel.setTextSize(12);
-        aiLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        aiLabel.setTextColor(COLOR_FOLDER);
-        aiButton.addView(aiLabel, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        bindLanguage(() -> setButtonHint(aiButton, "AI assistant"));
-        aiButton.setClickable(true);
-        aiButton.setFocusable(true);
-        aiButton.setOnClickListener(v -> showHorizonsAi());
-        LinearLayout.LayoutParams aiLp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        aiLp.leftMargin = dp(5);
-        header.addView(aiButton, aiLp);
+        // v1.4.0: Workshop restored — the entry was lost in the v1.1.0
+        // lineage merge (c131878) while the class stayed shipped.
+        LinearLayout plugButton = new LinearLayout(activity);
+        plugButton.setGravity(Gravity.CENTER);
+        bindAppearance(() -> plugButton.setBackground(box(COLOR_FIELD, 10, false)));
+        TextView plugLabel = new TextView(activity);
+        plugLabel.setText("LIB");
+        plugLabel.setTextSize(11);
+        plugLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        bindAppearance(() -> plugLabel.setTextColor(COLOR_FOLDER));
+        plugButton.addView(plugLabel, new LinearLayout.LayoutParams(-2, -2));
+        bindLanguage(() -> setButtonHint(plugButton, "Plugin workshop"));
+        plugButton.setClickable(true);
+        plugButton.setFocusable(true);
+        plugButton.setOnClickListener(v -> showWorkshop());
+        LinearLayout.LayoutParams plugLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        plugLp.leftMargin = dp(5);
+        header.addView(plugButton, plugLp);
+
 
         return header;
     }
@@ -2918,8 +2920,6 @@ public final class Workspace {
 
     static void handleActivityResult(Activity activity, int requestCode,
                                      int resultCode, Intent data) {
-        // AI skill imports (zip / folder) are handled by the assistant itself.
-        if (HorizonsAi.handleSkillImportResult(requestCode, resultCode, data)) return;
         if (requestCode == REQUEST_IMPORT_LOVE_FILE || requestCode == REQUEST_IMPORT_LOVE_DESTINATION) {
             Workspace workspace = currentInstance;
             if (workspace != null && workspace.activity == activity && !workspace.disposed) {
@@ -3488,53 +3488,74 @@ public final class Workspace {
         return childFile(dir, leaf);
     }
 
-    /** AI assistant over the current project (BYOK). */
-    private void showHorizonsAi() {
-        HorizonsAi.Host host = new HorizonsAi.Host() {
-            @Override public File projectRoot() { return activeProject; }
-            @Override public DirectSafStorage storage() { return activeSafStorage; }
-            @Override public String projectTree() {
-                StringBuilder sb = new StringBuilder();
-                File root = activeProject;
-                if (root == null) return "(no project open)";
-                listRecursive(root, root, sb, 0);
-                return sb.toString();
+
+
+    /** v1.4.0: Workshop restored from the v1.0.0 implementation —
+     *  plugin library (install/uninstall lib/<id>) + offline CHECK. */
+    private void showWorkshop() {
+        if (activity.isFinishing()) return;
+        HorizonsWorkshop.Host host = new HorizonsWorkshop.Host() {
+            public Activity activity() { return activity; }
+            public File projectRoot() { return activeProject; }
+            public boolean isInstalled(String id) {
+                if (activeProject == null) return false;
+                File dir = new File(activeProject, "lib/" + id);
+                if (dir.isDirectory()) return true;
+                return new File(activeProject, "lib/" + id + ".lua").isFile();
             }
-            @Override public String currentFilePath() {
-                File f = editor.isOpen() ? editor.getFile() : null;
-                return f != null ? f.getName() : "(none)";
+            public void install(String id) {
+                if (activeProject == null) return;
+                StringBuilder log = new StringBuilder();
+                HorizonsTemplates.materializePlugin(activity, activeSafStorage,
+                    activeProject, id, log);
+                activity.runOnUiThread(Workspace.this::renderTree);
             }
-            @Override public String currentFileContent() {
+            public void uninstall(String id) {
+                if (activeProject == null) return;
+                FileOps.deleteRecursive(new File(activeProject, "lib/" + id));
+                File single = new File(activeProject, "lib/" + id + ".lua");
+                if (single.isFile() && !single.delete()) { /* best effort */ }
+                activity.runOnUiThread(Workspace.this::renderTree);
+            }
+            public String readPluginFile(String relPath) {
                 try {
-                    File f = editor.isOpen() ? editor.getFile() : null;
-                    return f == null ? null : readFileForAi(f);
+                    File f = activeProject == null ? null
+                        : resolveRelativeFile(activeProject, relPath);
+                    return f == null ? null : readProjectFileRaw(f);
                 } catch (Exception e) {
                     return null;
                 }
             }
-            @Override public String readProjectFile(String relPath) {
-                File project = activeProject;
-                if (project == null || relPath == null || relPath.contains("..")) return null;
-                try {
-                    File f = resolveRelativeFile(project, relPath);
-                    return f == null ? null : readFileForAi(f);
-                } catch (Exception e) {
-                    return null;
-                }
+            public java.util.List<String> pluginFiles(String id) {
+                java.util.List<String> out = new java.util.ArrayList<>();
+                if (activeProject == null) return out;
+                collectPluginFiles(new File(activeProject, "lib/" + id),
+                    "lib/" + id, out, 0);
+                File single = new File(activeProject, "lib/" + id + ".lua");
+                if (single.isFile()) out.add("lib/" + id + ".lua");
+                return out;
             }
-            @Override public void writeProjectFile(String relPath, String content) {
-                File project = activeProject;
-                if (project == null) return;
-                File file = createRelativeFile(project, relPath, content);
-                if (file != null) {
-                    activity.runOnUiThread(() -> {
-                        renderTree();
-                        openInEditor(file);
-                    });
-                }
+            public void onResult(String line) {
+                activity.runOnUiThread(() ->
+                    editor.appendLog(line, Workspace.SHEET_GOLD));
             }
         };
-        HorizonsAi.show(activity, host);
+        HorizonsWorkshop.show(activity, host);
+    }
+
+    /** Lists plugin files (depth-limited) for the checker. */
+    private void collectPluginFiles(File dir, String rel, java.util.List<String> out, int depth) {
+        if (dir == null || !dir.isDirectory() || depth > 4 || out.size() >= 24) return;
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File k : kids) {
+            String childRel = rel + "/" + k.getName();
+            if (k.isDirectory()) {
+                collectPluginFiles(k, childRel, out, depth + 1);
+            } else if (k.getName().endsWith(".lua")) {
+                out.add(childRel);
+            }
+        }
     }
 
     private void listRecursive(File root, File dir, StringBuilder sb, int depth) {
@@ -3565,7 +3586,7 @@ public final class Workspace {
         }
     }
 
-    private String readFileForAi(File file) throws IOException {
+    private String readProjectFileRaw(File file) throws IOException {
         if (activeSafStorage != null && activeSafStorage.contains(file)) {
             return activeSafStorage.readText(file, 20000);
         }
