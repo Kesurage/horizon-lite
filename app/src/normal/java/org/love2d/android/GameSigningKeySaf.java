@@ -65,6 +65,10 @@ final class GameSigningKeySaf {
             if (out == null) throw new FileNotFoundException("Cannot write backup document");
             identity = GameSigningKeyManager.backup(context, projectId, password, out);
         }
+        // v1.3.0 key bank: exporting also refreshes the registry entry so
+        // the bank shows this key even if creation-time registration failed.
+        GameSigningKeyRegistry.register(context, projectId,
+            bankAppIdFor(projectId), identity);
         // Verify the actual document after closing the writer. A provider
         // that cannot return identical bytes must not yield backup success.
         try (InputStream expected = new java.io.BufferedInputStream(
@@ -100,7 +104,22 @@ final class GameSigningKeySaf {
             if (in == null) throw new FileNotFoundException("Cannot read backup document");
             // Store validates password, certificate, key match and file size,
             // and atomically publishes only a NEW private identity.
-            return GameSigningKeyManager.restore(context, projectId, password, in);
+            GameSigningKeyStore.Identity identity =
+                GameSigningKeyManager.restore(context, projectId, password, in);
+            // v1.3.0 key bank: restored keys are registered too, so the bank
+            // lists every key this install knows about.
+            GameSigningKeyRegistry.register(context, projectId,
+                bankAppIdFor(projectId), identity);
+            return identity;
         }
+    }
+
+    /** v1.3.0 key bank: registry rows carry the human-readable application
+     *  id — derived from the stable "android-package:com.x.y" project id. */
+    private static String bankAppIdFor(String projectId) {
+        if (projectId != null && projectId.startsWith("android-package:")) {
+            return projectId.substring("android-package:".length());
+        }
+        return projectId == null ? "" : projectId;
     }
 }

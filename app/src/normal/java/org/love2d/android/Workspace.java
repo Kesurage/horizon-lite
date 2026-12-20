@@ -2927,6 +2927,12 @@ public final class Workspace {
             } catch (ReflectiveOperationException e) {
                 Log.w(TAG, "Signing key result handler unavailable", e);
             }
+            // v1.3.0 key bank export (4107): needs the pending password
+            // captured by the bank UI's own prompt.
+            if (GameSigningKeyBankUi.handleBankExportResult(
+                    activity, requestCode, resultCode, data)) {
+                return;
+            }
         }
         if (GameExportDialog.handleIconResult(activity, requestCode, resultCode, data)) return;
         if (HorizonsPlatformExport.handleResult(activity, requestCode, resultCode, data)) return;

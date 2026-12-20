@@ -161,6 +161,19 @@ final class GameSigningKeyUi {
             });
         }
 
+        // v1.3.0 KEY BANK: browse every signing key this install created or
+        // restored — with each key's game and fingerprint — and export any of
+        // them from one screen (the user's "backup bank of keys").
+        TextView bank = text(activity, activity.getString(R.string.cl_sign_bank_1),
+            13, Workspace.COLOR_ACCENT_TEXT);
+        bank.setGravity(android.view.Gravity.CENTER);
+        bank.setPadding(0, (int)(10*density), 0, (int)(2*density));
+        panel.addView(bank);
+        bank.setOnClickListener(v -> {
+            dialog.dismiss();
+            GameSigningKeyBankUi.show(activity);
+        });
+
         TextView cancel = new TextView(activity);
         cancel.setText(activity.getString(R.string.cl_cancel));
         cancel.setTextSize(15);
@@ -477,7 +490,12 @@ final class GameSigningKeyUi {
                         if (GameSigningKeyManager.hasKey(activity, projectId)) {
                             throw new java.io.IOException(activity.getString(R.string.cl_locale_sign_34));
                         }
-                        GameSigningKeyManager.generate(activity, projectId, password, details);
+                        GameSigningKeyStore.Identity identity =
+                            GameSigningKeyManager.generate(activity, projectId, password, details);
+                        // v1.3.0 key bank: every created key is registered so
+                        // the bank can say WHICH game it belongs to.
+                        GameSigningKeyRegistry.register(activity, projectId,
+                            applicationId, identity);
                         activity.runOnUiThread(() ->
                             CodeLoveModal.message(activity, activity.getString(R.string.cl_locale_sign_35),
                                 activity.getString(R.string.cl_locale_sign_57), activity.getString(R.string.cl_locale_sign_36)));

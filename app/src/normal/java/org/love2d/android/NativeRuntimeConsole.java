@@ -25,6 +25,13 @@ import java.nio.charset.StandardCharsets;
  */
 final class NativeRuntimeConsole implements AutoCloseable {
     private static final int LIMIT = 32768;
+    /** v1.3.0 RAM fix: lineBuf held the current INCOMPLETE line and had no
+     *  cap — a game printing one huge string with no '\n' (io.write spam,
+     *  a giant table concat) grew it without bound, which is the "RAM
+     *  increases with every trace line" the user measured. Cap it hard:
+     *  a line longer than this is pathological output, not diagnostics —
+     *  keep the head and drop the rest of THAT line. */
+    private static final int LINE_CAP = 16384;
     /** Listener receives each completed line as it arrives. */
     interface LineListener { void onLine(String line); }
 
@@ -71,8 +78,13 @@ final class NativeRuntimeConsole implements AutoCloseable {
                 }
                 // v1.1.1: dispatch each completed line immediately. Partial
                 // trailing data (no newline yet) waits in lineBuf for the rest.
+                // v1.3.0: cap the incomplete line — pathological no-newline
+                // output can no longer grow lineBuf without bound.
                 synchronized (lineBuf) {
                     lineBuf.append(buffer, 0, count);
+                    if (lineBuf.length() > LINE_CAP) {
+                        lineBuf.delete(0, lineBuf.length() - LINE_CAP);
+                    }
                     dispatchCompleteLines();
                 }
             }

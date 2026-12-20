@@ -18,6 +18,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -267,19 +268,31 @@ final class HorizonsPlatformExport {
         if (outDir.isDirectory()) deleteTree(outDir);
         if (!outDir.mkdirs()) throw new IOException("cache unavailable");
 
-        byte[] loveBytes = readFileBytes(loveFile);
-
-        // game.data: the whole .love as one data file (the runtime mounts
-        // /game.love from it, exactly like `love.js game.love out`).
-        try (FileOutputStream fo = new FileOutputStream(new File(outDir, "game.data"))) {
-            fo.write(loveBytes);
+        // v1.3.0 LARGE-GAME fix: the whole .love used to be read into RAM as
+        // one byte[] (a 200 MB game = 200 MB heap spike on a phone → OOM
+        // mid-export). Only two things need the content: game.data (a plain
+        // copy) and its LENGTH. Stream the copy and use File.length().
+        long loveSize = loveFile.length();
+        try (FileInputStream fi = new FileInputStream(loveFile);
+             FileOutputStream fo = new FileOutputStream(new File(outDir, "game.data"))) {
+            byte[] buf = new byte[16384];
+            int n;
+            long copied = 0;
+            while ((n = fi.read(buf)) > 0) {
+                fo.write(buf, 0, n);
+                copied += n;
+            }
+            if (copied != loveSize) {
+                throw new IOException(".love changed size during export: "
+                    + copied + " vs " + loveSize);
+            }
         }
 
         // game.js: the loader template with package metadata inline.
         String metadata = "{\"package_uuid\":\"" + java.util.UUID.randomUUID().toString()
-                + "\",\"remote_package_size\":" + loveBytes.length
+                + "\",\"remote_package_size\":" + loveSize
                 + ",\"files\":[{\"filename\":\"/game.love\",\"crunched\":0,\"start\":0,\"end\":"
-                + loveBytes.length + ",\"audio\":false}]}";
+                + loveSize + ",\"audio\":false}]}";
         String gameJs = streamAsset(activity, "lovejs-web/game.js");
         if (gameJs == null) {
             // The loader template ships with the runtime; fall back to a
@@ -311,7 +324,7 @@ final class HorizonsPlatformExport {
         if (html != null) {
             html = html.replace("{{title}}", title)
                     .replace("{{memory}}", String.valueOf(
-                            Math.max(16777216, (loveBytes.length + 8388608))))
+                            Math.max(16777216, (loveSize + 8388608))))
                     .replace("{{{arguments}}}", "[\"./\"]")
                     .replace("{{arguments}}", "[\"./\"]");
             writeFile(outDir, "index.html", html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -347,16 +360,6 @@ final class HorizonsPlatformExport {
             while ((n = fi.read(buf)) > 0) zos.write(buf, 0, n);
         }
         zos.closeEntry();
-    }
-
-    private static byte[] readFileBytes(File f) throws IOException {
-        try (java.io.FileInputStream fi = new java.io.FileInputStream(f)) {
-            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = fi.read(buf)) > 0) bo.write(buf, 0, n);
-            return bo.toByteArray();
-        }
     }
 
     private static String streamAsset(Activity activity, String path) {

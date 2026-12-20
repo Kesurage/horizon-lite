@@ -24,6 +24,12 @@ final class CodeLoveConsolePanel extends LinearLayout {
     private final TextView title;
     private final WorkspaceIconView terminal;
     private TextView opacityControl;
+    /** v1.3.0 RAM/GC fix: live line count kept incrementally instead of
+     *  re-scanning the whole Spannable on EVERY appended line (the old
+     *  countExcessLines ran a full char sweep per line — at 60 trace lines/s
+     *  that re-read megabytes per second and showed up as the "RAM grows
+     *  with every trace" churn the user measured). */
+    private int liveLineCount = 0;
 
     interface DragAction {
         void start();
@@ -229,10 +235,21 @@ final class CodeLoveConsolePanel extends LinearLayout {
 
     ScrollView scrolling() { return logScroll; }
 
+    /** v1.3.0: full replace (snapshot refresh path) resets the counter. */
     void setOutput(String value) {
         logText.setText(value);
+        liveLineCount = countNewlines(value);
         logScroll.post(() -> logScroll.scrollTo(0,
             Math.max(0, logText.getHeight() - logScroll.getHeight())));
+    }
+
+    private static int countNewlines(CharSequence text) {
+        if (text == null || text.length() == 0) return 0;
+        int lines = 1;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') lines++;
+        }
+        return lines;
     }
 
     /** v1.1.1 LIVE console: append one line as it arrives from the runtime
@@ -250,21 +267,19 @@ final class CodeLoveConsolePanel extends LinearLayout {
             : new android.text.SpannableStringBuilder(logText.getText());
         if (text.length() > 0) text.append('\n');
         text.append(line);
-        // hard cap on the live buffer: trim whole lines from the top
-        int excess = countExcessLines(text, 600);
-        if (excess > 0) text.delete(0, nthLineEnd(text, excess));
+        liveLineCount++;
+        // hard cap on the live buffer: trim whole lines from the top.
+        // v1.3.0: count is kept incrementally (liveLineCount); trimming
+        // walks only the excess prefix, not the whole text every line.
+        if (liveLineCount > 600) {
+            int excess = liveLineCount - 600;
+            int cutTo = nthLineEnd(text, excess);
+            text.delete(0, cutTo);
+            liveLineCount = 600;
+        }
         logText.setText(text);
         logScroll.post(() -> logScroll.scrollTo(0,
             Math.max(0, logText.getHeight() - logScroll.getHeight())));
-    }
-
-    private static int countExcessLines(CharSequence text, int cap) {
-        int lines = 0;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') lines++;
-        }
-        int total = text.length() > 0 ? lines + 1 : 0;
-        return Math.max(0, total - cap);
     }
 
     private static int nthLineEnd(CharSequence text, int n) {

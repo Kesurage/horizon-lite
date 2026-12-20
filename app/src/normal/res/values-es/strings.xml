@@ -288,3 +288,8 @@
     <string name="cl_settings_licenses_credits">Licencias y créditos</string>
     <string name="cl_settings_link_failed">No se pudo abrir el enlace.</string>
 </resources>
+    <string name="cl_sign_bank_1">Banco de claves</string>
+    <string name="cl_sign_bank_2">Todas las claves de firma creadas o restauradas en este dispositivo. Exporta cualquiera como .p12 cifrado a tu propio almacenamiento o nube — la contraseña se pide de nuevo por seguridad, nunca se guarda.</string>
+    <string name="cl_sign_bank_3">Aún no hay claves registradas. Las claves aparecen aquí al crearlas o restaurarlas desde el diálogo de exportación.</string>
+    <string name="cl_sign_bank_4">Exportar copia</string>
+    <string name="cl_sign_bank_5">Contraseña para la clave de %1$s</string>
