@@ -94,8 +94,9 @@ final class GameSigningKeyRegistry {
             if (!tmp.renameTo(meta)) {
                 tmp.delete();
             }
-        } catch (IOException ignored) {
-            // metadata is a convenience, never a blocker
+        } catch (Exception ignored) {
+            // metadata is a convenience, never a blocker: key creation,
+            // restore and export must NEVER fail over a bank entry
         }
     }
 
@@ -124,10 +125,17 @@ final class GameSigningKeyRegistry {
     }
 
     private static File metaFile(Context context, String projectId) throws IOException {
-        // mirror the .p12's hashed filename so they pair up on disk
-        String hash = GameSigningKeyManager.privateKeyFile(context, projectId)
-            .getName().replace(".p12", "");
-        return new File(dir(context), hash + SUFFIX);
+        // mirror the .p12's hashed filename so they pair up on disk.
+        // privateKeyFile also throws GeneralSecurityException (hashing) —
+        // metadata is a convenience, so wrap it as IOException and let the
+        // existing single catch in register() swallow it.
+        try {
+            String hash = GameSigningKeyManager.privateKeyFile(context, projectId)
+                .getName().replace(".p12", "");
+            return new File(dir(context), hash + SUFFIX);
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IOException("cannot resolve key file name", e);
+        }
     }
 
     private static Entry parse(String json) {
