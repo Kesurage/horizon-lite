@@ -55,6 +55,8 @@
     <string name="cl_current_arg">Argumento actual: %1$d</string>
     <string name="cl_unsaved_mark">Cambios sin guardar</string>
     <string name="cl_search_files">Buscar archivos...</string>
+
+    <string name="cl_search_in_file">Buscar en el archivo</string>
     <string name="cl_folder_unavailable">Carpeta de proyectos no disponible.</string>
     <string name="cl_no_files">Aún no hay archivos.</string>
     <string name="cl_no_results">No se encontraron resultados.</string>

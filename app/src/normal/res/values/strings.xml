@@ -61,6 +61,8 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_current_arg">Current argument: %1$d</string>
     <string name="cl_unsaved_mark">Unsaved changes</string>
     <string name="cl_search_files">Search files...</string>
+
+    <string name="cl_search_in_file">Search in file</string>
     <string name="cl_folder_unavailable">Project folder unavailable.</string>
     <string name="cl_no_files">No files yet.</string>
     <string name="cl_no_results">No results found.</string>

@@ -27,6 +27,7 @@ final class WorkspaceIconView extends View {
     static final int CLOSE = 16;
     static final int RELOAD = 17;
     static final int SETTINGS = 18;
+    static final int SEARCH = 24;
     static final int PALETTE = 19;
     static final int LANGUAGE = 20;
     static final int ANDROID = 21;
@@ -247,6 +248,11 @@ final class WorkspaceIconView extends View {
                 path.lineTo(17f, 19f);
                 path.lineTo(13f, 19f);
                 path.close();
+                break;
+            case SEARCH:
+                path.addOval(3.5f, 3.5f, 15.5f, 15.5f, Path.Direction.CW);
+                path.moveTo(14.5f, 14.5f);
+                path.lineTo(20.5f, 20.5f);
                 break;
             default:
                 path.moveTo(6f, 9f);

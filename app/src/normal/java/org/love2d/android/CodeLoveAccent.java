@@ -42,12 +42,12 @@ enum CodeLoveAccent {
 
     int completionBackground(boolean light) {
         if (this == PURPLE) return light ? 0xFFECE4FA : 0xFF33274D;
-        return blend(light ? 0xFFFFFFFF : 0xFF151822, color(light), light ? 16 : 20);
+        return blend(light ? 0xFFFFFFFF : 0xFF0A0A0E, color(light), light ? 16 : 20);
     }
 
     int pressedBackground(boolean light) {
         if (this == PURPLE) return light ? 0xFFE4D8FA : 0xFF332848;
-        return blend(light ? 0xFFFFFFFF : 0xFF151822, color(light), light ? 23 : 25);
+        return blend(light ? 0xFFFFFFFF : 0xFF0A0A0E, color(light), light ? 23 : 25);
     }
 
     int ripple(boolean light) {

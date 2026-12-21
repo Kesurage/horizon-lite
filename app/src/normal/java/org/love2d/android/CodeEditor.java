@@ -113,6 +113,18 @@ final class CodeEditor {
     private android.widget.ScrollView terminalScroll; // v1.0.2: auto-scroll
     private boolean consoleExpanded;
 
+    // ---- v1.4.3 restore: in-file find bar (header SEARCH button) ------
+    private LinearLayout findBar;
+    private android.widget.EditText findField;
+    private TextView findCount;
+    private String findQuery = "";
+    private int findIndex = -1;
+    private java.util.ArrayList<int[]> findMatches = new ArrayList<>();
+
+    // ---- v1.4.3 restore: Termux-style extra keys row -------------------
+    /** Run hook for the "run" key in the extra keys row. */
+    private Runnable runAction;
+
     /** Estado de uma aba enquanto outro arquivo e editado. */
     private static final class TabState {
         final File file;
@@ -236,7 +248,7 @@ final class CodeEditor {
         tabsScroller.setHorizontalScrollBarEnabled(false);
         // Faixa de abas integrada ao painel, sem o preto quase absoluto.
         tabsScroller.setBackgroundColor(Workspace.isLightTheme()
-            ? Workspace.COLOR_FIELD : 0xFF1B1E2A);
+            ? Workspace.COLOR_FIELD : Workspace.SHEET_CONTROL_TOP);
         tabsScroller.addView(tabsRow, new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         tabsScroller.setVisibility(View.GONE);
@@ -244,6 +256,14 @@ final class CodeEditor {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         tabsLp.setMargins(0, dp(8), 0, 0);
         view.addView(tabsScroller, tabsLp);
+
+        // v1.4.3 restore: in-file FIND bar — hidden until the header SEARCH
+        // button opens it. Query + live count + prev/next + close.
+        findBar = buildFindBar();
+        findBar.setVisibility(View.GONE);
+        view.addView(findBar, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         headerDivider = new View(activity);
         View divider = headerDivider;
         divider.setBackgroundColor(Workspace.COLOR_BORDER);
@@ -343,6 +363,11 @@ final class CodeEditor {
         view.addView(footerDivider, footerDividerLp);
         view.addView(footer, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // v1.4.3 restore: Termux-style symbol toolbar, always last (bottom
+        // bezel) — caret arrows first (move the typer), then code punctuation.
+        view.addView(buildExtraKeys(), new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
 
     }
 
@@ -542,11 +567,19 @@ final class CodeEditor {
         closeButton.setTextColor(Workspace.COLOR_TEXT);
         closeButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
         tabsScroller.setBackgroundColor(Workspace.isLightTheme()
-            ? Workspace.COLOR_FIELD : 0xFF1B1E2A);
+            ? Workspace.COLOR_FIELD : Workspace.SHEET_CONTROL_TOP);
         headerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
         footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
         emptyTitle.setTextColor(Workspace.COLOR_TEXT);
         emptyHint.setTextColor(Workspace.COLOR_MUTED);
+        // v1.4.3 restore: find bar + extra keys follow the live palette.
+        if (findBar != null) findBar.setBackgroundColor(Workspace.SHEET_CONTROL_TOP);
+        if (findField != null) {
+            findField.setTextColor(Workspace.COLOR_TEXT);
+            findField.setHintTextColor(Workspace.COLOR_MUTED);
+            findField.setBackgroundColor(Workspace.SHEET_PANEL_TOP);
+        }
+        if (findCount != null) findCount.setTextColor(Workspace.COLOR_MUTED);
         applySoraAppearance();
         renderTabStrip();
     }
@@ -1293,5 +1326,254 @@ final class CodeEditor {
             drawable.setStroke(Math.max(1, dp(1)), Workspace.COLOR_BORDER);
         }
         return drawable;
+    }
+
+    // ------------------------------------------------- find bar (v1.4.3 restore)
+
+    /** Opens/toggles the in-file find bar (header SEARCH button). */
+    void toggleFindBar() {
+        if (findBar == null) return;
+        if (findBar.getVisibility() == View.VISIBLE) {
+            closeFindBar();
+        } else {
+            findBar.setVisibility(View.VISIBLE);
+            runFind(null);
+            if (findField != null) {
+                findField.requestFocus();
+                android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                    activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(findField, 0);
+            }
+        }
+    }
+
+    private void closeFindBar() {
+        if (findBar == null) return;
+        findBar.setVisibility(View.GONE);
+        findQuery = "";
+        findMatches.clear();
+        findIndex = -1;
+        if (findCount != null) findCount.setText("");
+        try {
+            int caret = soraInput.getCursor().getLeft();
+            io.github.rosemoe.sora.text.CharPosition pos =
+                soraInput.getText().getIndexer().getCharPosition(caret);
+            soraInput.setSelection(pos.line, pos.column, false); // drop highlight
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Builds the FIND bar: field + live count + prev/next + close. */
+    private LinearLayout buildFindBar() {
+        LinearLayout bar = new LinearLayout(activity);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(4), dp(8), dp(4));
+        bar.setBackgroundColor(Workspace.SHEET_CONTROL_TOP);
+
+        android.widget.EditText field = new android.widget.EditText(activity);
+        field.setHint("find text in file");
+        field.setTextSize(12);
+        field.setTextColor(Workspace.COLOR_TEXT);
+        field.setHintTextColor(Workspace.COLOR_MUTED);
+        field.setTypeface(Typeface.MONOSPACE);
+        field.setBackgroundColor(Workspace.SHEET_PANEL_TOP);
+        field.setPadding(dp(8), dp(4), dp(8), dp(4));
+        field.setSingleLine(true);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        field.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                runFind(1); // enter → next match
+                return true;
+            }
+            return false;
+        });
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                runFind(null);
+            }
+        });
+        findField = field;
+        bar.addView(field, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        findCount = new TextView(activity);
+        findCount.setText("0");
+        findCount.setTextColor(Workspace.COLOR_MUTED);
+        findCount.setTextSize(10);
+        findCount.setTypeface(Typeface.MONOSPACE);
+        findCount.setPadding(dp(6), 0, dp(6), 0);
+        bar.addView(findCount, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView prev = findButton("\u2191", v -> runFind(-1));
+        bar.addView(prev, new LinearLayout.LayoutParams(-2, -2));
+        TextView next = findButton("\u2193", v -> runFind(1));
+        bar.addView(next, new LinearLayout.LayoutParams(-2, -2));
+        TextView close = findButton("\u2715", v -> closeFindBar());
+        bar.addView(close, new LinearLayout.LayoutParams(-2, -2));
+        return bar;
+    }
+
+    private TextView findButton(String glyph, View.OnClickListener click) {
+        TextView b = new TextView(activity);
+        b.setText(glyph);
+        b.setTextColor(Workspace.SHEET_GOLD);
+        b.setTextSize(13);
+        b.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        b.setPadding(dp(8), dp(4), dp(8), dp(4));
+        HorizonsKit.hudPress(b);
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    /**
+     * Plain-text search over the open file. Case-insensitive, no regex
+     * (safe for any input). Re-scan when the query changes; +1/-1 jumps to
+     * the next/previous match (wrapped). Selecting a match puts the caret
+     * there so the LINE jumps with it — searching for a line number text
+     * or any word works the same.
+     */
+    private void runFind(Integer step) {
+        if (findField == null) return;
+        String query = findField.getText().toString();
+        if (!query.equals(findQuery)) {
+            findQuery = query;
+            findMatches = findMatches(query);
+            findIndex = findMatches.isEmpty() ? -1 : 0;
+        }
+        if (findMatches.isEmpty()) {
+            if (findCount != null) findCount.setText("0");
+            return;
+        }
+        if (step != null) {
+            findIndex += step;
+            if (findIndex < 0) findIndex = findMatches.size() - 1;
+            if (findIndex >= findMatches.size()) findIndex = 0;
+        }
+        if (findCount != null) {
+            findCount.setText((findIndex + 1) + "/" + findMatches.size());
+        }
+        int[] hit = findMatches.get(findIndex);
+        // select the match via (line, column) pairs — the API sora exposes
+        try {
+            io.github.rosemoe.sora.text.CharPosition start =
+                soraInput.getText().getIndexer().getCharPosition(hit[0]);
+            io.github.rosemoe.sora.text.CharPosition end =
+                soraInput.getText().getIndexer().getCharPosition(hit[1]);
+            soraInput.setSelectionRegion(start.line, start.column, end.line, end.column);
+        } catch (Exception ignored) {
+        }
+        // sora scrolls the caret into view on selection changes; the caret
+        // IS the selected match, so that is the whole job.
+    }
+
+    /** Case-insensitive plain-text matches as {start, end} index pairs. */
+    private java.util.ArrayList<int[]> findMatches(String query) {
+        java.util.ArrayList<int[]> out = new java.util.ArrayList<>();
+        if (query == null || query.isEmpty()) return out;
+        String text = soraInput.getText().toString();
+        String hay = text.toLowerCase();
+        String needle = query.toLowerCase();
+        int from = 0;
+        while (out.size() < 2000) {
+            int at = hay.indexOf(needle, from);
+            if (at < 0) break;
+            out.add(new int[]{at, at + needle.length()});
+            from = at + Math.max(1, needle.length());
+        }
+        return out;
+    }
+
+    // ------------------------------------------------ extra keys (v1.4.3 restore)
+
+    /** Hooks the "run" key of the extra keys row. */
+    void setRunAction(Runnable action) {
+        runAction = action;
+    }
+
+    /** Termux-style extra keys: caret arrows first, then code punctuation. */
+    private View buildExtraKeys() {
+        android.widget.HorizontalScrollView scroller =
+            new android.widget.HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setHorizontalFadingEdgeEnabled(false);
+        scroller.setBackgroundColor(Workspace.SHEET_CONTROL_BOTTOM);
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6), dp(4), dp(6), dp(4));
+
+        // Caret arrows — move the typer, Termux style.
+        key(row, "\u25C0", Workspace.COLOR_FOLDER, () -> moveCaret(-1));
+        key(row, "\u25B6", Workspace.COLOR_FOLDER, () -> moveCaret(1));
+        // Code punctuation.
+        String[] keys = {"{", "}", "(", ")", "[", "]", "=", ":", ".", ",", "\""};
+        for (String s : keys) key(row, s, Workspace.COLOR_TEXT, () -> typeText(s));
+        key(row, "tab", Workspace.COLOR_TEXT, () -> typeText("    "));
+        key(row, "run", Workspace.COLOR_FOLDER, () -> {
+            if (runAction != null) {
+                HorizonsKit.chargePulse(row);
+                runAction.run();
+            }
+        });
+
+        scroller.addView(row, new ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return scroller;
+    }
+
+    private void key(LinearLayout row, String label, int color, Runnable action) {
+        TextView k = new TextView(activity);
+        k.setText(label);
+        k.setTextSize(label.length() > 1 ? 11 : 14);
+        k.setGravity(Gravity.CENTER);
+        k.setTypeface(Typeface.MONOSPACE);
+        k.setTextColor(color);
+        k.setPadding(dp(12), 0, dp(12), 0);
+        // Sheet-style raised keys; the run key carries the gold gradient.
+        boolean isRun = "run".equals(label);
+        k.setBackground(isRun
+            ? HorizonsKit.smoothControl(Workspace.SHEET_GOLD,
+                Workspace.SHEET_GOLD_DARK, Workspace.SHEET_GOLD, 4)
+            : HorizonsKit.smoothControl(
+                Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
+                Workspace.SHEET_BORDER, 4));
+        if (isRun) k.setTextColor(Workspace.isLightTheme() ? 0xFFFFFFFF : 0xFF1A1A18);
+        k.setClickable(true);
+        k.setOnClickListener(v -> action.run());
+        HorizonsKit.hudPress(k);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(30));
+        lp.leftMargin = dp(4);
+        row.addView(k, lp);
+    }
+
+    /** Moves the caret left/right one char (extra-keys arrows). */
+    void moveCaret(int delta) {
+        try {
+            int pos = soraInput.getCursor().getLeft();
+            int target = Math.max(0, Math.min(soraInput.getText().length(), pos + delta));
+            if (target == pos) return;
+            io.github.rosemoe.sora.text.CharPosition cp =
+                soraInput.getText().getIndexer().getCharPosition(target);
+            soraInput.setSelection(cp.line, cp.column, false);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Types a snippet at the caret (brackets, operators, indent). */
+    void typeText(String s) {
+        try {
+            int pos = soraInput.getCursor().getLeft();
+            io.github.rosemoe.sora.text.CharPosition at =
+                soraInput.getText().getIndexer().getCharPosition(pos);
+            soraInput.getText().insert(at.line, at.column, s);
+            io.github.rosemoe.sora.text.CharPosition cp =
+                soraInput.getText().getIndexer().getCharPosition(pos + s.length());
+            soraInput.setSelection(cp.line, cp.column, false);
+        } catch (Exception ignored) {
+        }
     }
 }

@@ -88,18 +88,18 @@ public final class Workspace {
     // Cores inspiradas no desenho de referencia (tema escuro).
     // Paleta ativa. O valor inicial mantem a aparencia aprovada na build #300.
     // Atualizada antes da criacao das views; nenhum jogo ou superficie SDL muda.
-    static int COLOR_OUTER = 0xFF0D0F16;
-    static int COLOR_PANEL = 0xFF151822;
-    static int COLOR_FIELD = 0xFF1B1F2B;
-    static int COLOR_BORDER = 0xFF272C3B;
-    static int COLOR_TEXT = 0xFFE6E8EE;
-    static int COLOR_MUTED = 0xFF8A8FA3;
+    static int COLOR_OUTER = 0xFF000000;
+    static int COLOR_PANEL = 0xFF060608;
+    static int COLOR_FIELD = 0xFF101014;
+    static int COLOR_BORDER = 0xFF1C1C22;
+    static int COLOR_TEXT = 0xFFF2F3F7;
+    static int COLOR_MUTED = 0xFF7E8090;
     static int COLOR_FOLDER = 0xFFA78BFA;
     static int COLOR_LUA = 0xFF7AA2F7;
     static int COLOR_IMAGE = 0xFF5EEAD4;
     static int COLOR_OTHER = 0xFF9CA3AF;
     static int COLOR_DANGER = 0xFFFF7B8A;
-    static int COLOR_ACCENT_TEXT = 0xFF0D0F16;
+    static int COLOR_ACCENT_TEXT = 0xFF000000;
     private static boolean lightThemeActive;
     private static CodeLoveAccent activeAccent = CodeLoveAccent.PURPLE;
 
@@ -112,10 +112,10 @@ public final class Workspace {
     // One source of truth, refreshed by configureTheme. The Horizons* panels
     // (Assets, Diagnostics, Workshop, terminal console) read these.
     static int SHEET_PANEL_TOP = 0xFF000000;
-    static int SHEET_PANEL_BOTTOM = 0xFF000000;
-    static int SHEET_BORDER = 0xFF141414;
-    static int SHEET_CONTROL_TOP = 0xFF101012;
-    static int SHEET_CONTROL_BOTTOM = 0xFF060608;
+    static int SHEET_PANEL_BOTTOM = 0xFF040406;
+    static int SHEET_BORDER = 0xFF16161A;
+    static int SHEET_CONTROL_TOP = 0xFF0E0E12;
+    static int SHEET_CONTROL_BOTTOM = 0xFF050507;
     static int SHEET_GOLD = 0xFFE0A850;
     // Bottom shade of the gold gradient (run keys, play button). Derived,
     // never hardcoded, so accent + theme changes restyle them too.
@@ -135,13 +135,13 @@ public final class Workspace {
             SHEET_CONTROL_BOTTOM = 0xFFE7E0D0;
             SHEET_GOLD = 0xFFB4761A;
         } else {
-            // OLED smooth full black: true-black panels, near-black raised
-            // controls, hairline rim.
+            // v1.4.3 OLED smooth black: true-black panels, glassy raised
+            // controls, hairline rim; the accent glow carries the color.
             SHEET_PANEL_TOP = 0xFF000000;
-            SHEET_PANEL_BOTTOM = 0xFF000000;
-            SHEET_BORDER = 0xFF141414;
-            SHEET_CONTROL_TOP = 0xFF101012;
-            SHEET_CONTROL_BOTTOM = 0xFF060608;
+            SHEET_PANEL_BOTTOM = 0xFF040406;
+            SHEET_BORDER = 0xFF16161A;
+            SHEET_CONTROL_TOP = 0xFF0E0E12;
+            SHEET_CONTROL_BOTTOM = 0xFF050507;
             SHEET_GOLD = 0xFFE0A850;
         }
         // Derive the gradient + glow tints from the live accent (about 60%
@@ -178,17 +178,19 @@ public final class Workspace {
             COLOR_DANGER = 0xFFB3263C;
             COLOR_ACCENT_TEXT = 0xFFFFFFFF;
         } else {
-            COLOR_OUTER = 0xFF0D0F16;
-            COLOR_PANEL = 0xFF151822;
-            COLOR_FIELD = 0xFF1B1F2B;
-            COLOR_BORDER = 0xFF272C3B;
-            COLOR_TEXT = 0xFFE6E8EE;
-            COLOR_MUTED = 0xFF8A8FA3;
+            // v1.4.3 OLED-black: true-black canvas, near-black raised
+            // surfaces, hairline borders — the accent glow carries color.
+            COLOR_OUTER = 0xFF000000;
+            COLOR_PANEL = 0xFF060608;
+            COLOR_FIELD = 0xFF101014;
+            COLOR_BORDER = 0xFF1C1C22;
+            COLOR_TEXT = 0xFFF2F3F7;
+            COLOR_MUTED = 0xFF7E8090;
             COLOR_LUA = 0xFF7AA2F7;
             COLOR_IMAGE = 0xFF5EEAD4;
             COLOR_OTHER = 0xFF9CA3AF;
             COLOR_DANGER = 0xFFFF7B8A;
-            COLOR_ACCENT_TEXT = 0xFF0D0F16;
+            COLOR_ACCENT_TEXT = 0xFF000000;
         }
         COLOR_FOLDER = activeAccent.color(lightThemeActive);
         refreshSheetPalette();
@@ -261,6 +263,10 @@ public final class Workspace {
     private LinearLayout panelPlayButton;
     private TextView projectTitle;
     private WorkspaceIconView saveIcon;
+    private LinearLayout headerSaveButton;
+    private LinearLayout headerSearchButton;
+    private LinearLayout headerCancelButton;
+    private WorkspaceIconView saveCancelIcon;
     private LinearLayout projectNotice;
     private LinearLayout treeBox;
     private final ArrayList<Row> visibleTreeRows = new ArrayList<Row>();
@@ -665,13 +671,37 @@ public final class Workspace {
 
         placeholder = buildPlaceholder();
 
+        // v1.4.3 restore: SAVE, SEARCH and CANCEL live at the top with RUN
+        // (the pre-1.4.0 layout the user asked for). SAVE first, then RUN,
+        // then SEARCH; CANCEL (close the open file) is the last one.
+
+        // SAVE no canto superior, ao lado do RUN. Icone muda para CHECK
+        // apos gravar; auto-save tambem o dispara.
         saveIcon = appearanceIcon(WorkspaceIconView.SAVE, () -> COLOR_TEXT);
-        LinearLayout saveButton = new LinearLayout(activity);
-        saveButton.setGravity(Gravity.CENTER);
-        bindAppearance(() -> saveButton.setBackground(box(COLOR_FIELD, 22, false)));
-        saveButton.addView(saveIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        bindLanguage(() -> setButtonHint(saveButton, activity.getString(R.string.cl_save_codelove)));
-        saveButton.setOnClickListener(v -> saveCurrentFile());
+        headerSaveButton = new LinearLayout(activity);
+        headerSaveButton.setGravity(Gravity.CENTER);
+        bindAppearance(() -> headerSaveButton.setBackground(box(COLOR_FIELD, 10, false)));
+        headerSaveButton.addView(saveIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindLanguage(() -> setButtonHint(headerSaveButton, activity.getString(R.string.cl_save_codelove)));
+        headerSaveButton.setOnClickListener(v -> saveCurrentFile());
+
+        // SEARCH beside RUN — toggles the editor's in-file find bar.
+        headerSearchButton = new LinearLayout(activity);
+        headerSearchButton.setGravity(Gravity.CENTER);
+        bindAppearance(() -> headerSearchButton.setBackground(box(COLOR_FIELD, 10, false)));
+        headerSearchButton.addView(appearanceIcon(WorkspaceIconView.SEARCH, () -> COLOR_TEXT),
+            new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindLanguage(() -> setButtonHint(headerSearchButton, activity.getString(R.string.cl_search_in_file)));
+        headerSearchButton.setOnClickListener(v -> editor.toggleFindBar());
+
+        // CANCEL closes the open file / active tab (top bar, not footer).
+        saveCancelIcon = appearanceIcon(WorkspaceIconView.CLOSE, () -> COLOR_TEXT);
+        headerCancelButton = new LinearLayout(activity);
+        headerCancelButton.setGravity(Gravity.CENTER);
+        bindAppearance(() -> headerCancelButton.setBackground(box(COLOR_FIELD, 10, false)));
+        headerCancelButton.addView(saveCancelIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindLanguage(() -> setButtonHint(headerCancelButton, activity.getString(R.string.cl_cancel)));
+        headerCancelButton.setOnClickListener(v -> editor.close());
 
         editor = new CodeEditor(activity, ui, new CodeEditor.Listener() {
             @Override
@@ -707,8 +737,14 @@ public final class Workspace {
                 saveState();
             }
         });
+        // v1.4.3 restore: SAVE first, then RUN, then SEARCH, then CANCEL —
+        // all four at the top of the editor (save no longer in the footer).
+        editor.addHeaderControl(headerSaveButton, 42, 0);
         editor.addHeaderControl(headerPlayButton, 42, 8);
-        editor.addFooterControl(saveButton, CONTROL_BUTTON_DP, 0);
+        editor.addHeaderControl(headerSearchButton, 42, 8);
+        editor.addHeaderControl(headerCancelButton, 42, 8);
+        // The extra-keys row's "run" key mirrors the header RUN button.
+        editor.setRunAction(this::togglePlayback);
         editorView = editor.getView();
         editorView.setVisibility(View.GONE);
 

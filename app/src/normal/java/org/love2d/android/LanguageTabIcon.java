@@ -114,7 +114,7 @@ final class LanguageTabIcon extends View {
     private void drawLua(Canvas c) {
         // Lua: disco azul e esfera orbital.
         circle(c, 0xFF3152B5, 10.3f, 13.8f, 8.4f);
-        circle(c, 0xFF151822, 14.3f, 9.6f, 3.0f);
+        circle(c, 0xFF0A0A0E, 14.3f, 9.6f, 3.0f);
         circle(c, 0xFF6B86DC, 18.6f, 4.8f, 2.8f);
     }
 
