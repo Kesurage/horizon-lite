@@ -832,8 +832,13 @@ public final class Workspace {
             public boolean onConsoleCommand(String command) {
                 String cmd = command.trim().toLowerCase(java.util.Locale.ROOT);
                 if (cmd.equals("run")) {
-                    editor.appendLog("[run] starting preview …", Workspace.SHEET_GOLD);
-                    launchStandalonePlayback();
+                    if (playing || preparingPlayback) {
+                        editor.appendLog("[run] a preview is already running — stop it first",
+                            Workspace.COLOR_MUTED);
+                    } else {
+                        editor.appendLog("[run] starting preview …", Workspace.SHEET_GOLD);
+                        launchStandalonePlayback();
+                    }
                     return true;
                 }
                 if (cmd.equals("stop")) {
@@ -4066,7 +4071,11 @@ public final class Workspace {
         // runtime at launch), not the file's stale total length — the old
         // bookmark made the editor miss the run's start when the channel
         // was shorter than the previous run or the file was absent.
-        final long bookmark = HorizonsRunLog.currentRunStart(activity);
+        // v1.5.0 bug fix: the bookmark must ADVANCE with each read. It used
+        // to be a constant, so every poll re-read the same delta and the
+        // console printed the same lines again and again — the "log system
+        // is not good" symptom.
+        final long[] bookmark = { HorizonsRunLog.currentRunStart(activity) };
         final Activity tailActivity = activity;
         runLogTail = new Thread(() -> {
             try {

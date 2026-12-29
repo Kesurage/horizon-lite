@@ -152,22 +152,17 @@ final class HorizonsRunLog {
         }
     }
 
-    /** Runtime-process side of the channel — writeChannel stays for the
-     *  poll path (post-run handoff keeps the same semantics). */
-    static void writeChannel(Activity activity, String snapshot) {
-        if (snapshot == null) return;
-        try {
-            java.io.File out = channelFile(activity);
-            java.nio.file.Files.write(out.toPath(),
-                snapshot.getBytes(StandardCharsets.UTF_8));
-        } catch (java.io.IOException ignored) {
-            // channel unavailable: the editor falls back to the post-run
-            // handoff; never worth crashing a preview over a log write.
-        }
-    }
+    /** Runtime-process side of the channel — the line-append path above is
+     *  the only writer (v1.5.0). The old whole-file rewrite destroyed the RUN
+     *  marker mid-run and shifted the editor tail's byte offset, so the live
+     *  console re-printed moved content; it has been removed. */
 
     /** Editor-side live tail: returns only the content newer than the
      *  given byte length, or null when nothing new / channel absent.
+     *  The {@code bookmark} holder is advanced to the end of the returned
+     *  text (always a line boundary), so the next call continues exactly
+     *  where this one stopped. v1.5.0 fixes the caller that passed a
+     *  constant offset and re-printed the same lines on every poll.
      *  v1.4.2 RAM fix: reads ONLY the delta bytes since the bookmark with
      *  a positioned RandomAccessFile — the old whole-file readAllBytes
      *  allocated the ENTIRE channel (up to the 1 MB cap) on every 700 ms
@@ -176,10 +171,11 @@ final class HorizonsRunLog {
      *  user measured (allocator fragmentation grows RSS even when GC
      *  reclaims the objects). The delta read costs O(new bytes) instead
      *  of O(channel). */
-    static String readChannelSince(Activity activity, long alreadyRead) {
+    static String readChannelSince(Activity activity, long[] bookmark) {
         try {
             java.io.File in = channelFile(activity);
             if (!in.isFile()) return null;
+            long alreadyRead = bookmark[0];
             long len = in.length();
             if (len <= alreadyRead) return null;
             try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(in, "r")) {
@@ -193,6 +189,7 @@ final class HorizonsRunLog {
                     if (data[i] == '\n') { end = i + 1; break; }
                 }
                 if (end <= 0) return null;
+                bookmark[0] = alreadyRead + end;
                 return new String(data, 0, end, StandardCharsets.UTF_8);
             }
         } catch (java.io.IOException | OutOfMemoryError e) {

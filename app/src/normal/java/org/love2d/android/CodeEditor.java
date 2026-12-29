@@ -698,7 +698,9 @@ final class CodeEditor {
             if (query.isEmpty()) {
                 appendLogRaw("usage: find <text>", Workspace.COLOR_MUTED);
             } else {
-                toggleFindBar();
+                // Open (not toggle) so a second `find x` refines instead of
+                // closing the bar.
+                if (findBar == null || findBar.getVisibility() != View.VISIBLE) toggleFindBar();
                 if (findField != null) findField.setText(query);
             }
         } else if (command.equals("renderer")) {
