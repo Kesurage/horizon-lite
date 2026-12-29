@@ -1,6 +1,39 @@
 ---@module Draws lighting diagnostics from existing scene objects and caches without regenerating shadows.
 local Object = require("shadows.Object")
 
+-- ---------------------------------------------------------------------------
+-- LÖVE 12 compatibility (added by Horizon-Lite): setStencilTest / stencil were
+-- replaced by setStencilMode / setStencilState in 12.0, and the engine now
+-- draws a deprecation overlay when they are called. Prefer the modern API and
+-- fall back to the 11.x one so this file works on both engines.
+-- ---------------------------------------------------------------------------
+local function compatStencilTest(mode, value)
+	if love.graphics.setStencilMode then
+		love.graphics.setStencilMode(mode, value)
+	else
+		love.graphics.setStencilTest(mode, value)
+	end
+end
+
+local function compatStencil(func, action, value, keepvalues)
+	if love.graphics.setStencilState then
+		action = action or "replace"
+		value = value or 1
+		if not keepvalues then love.graphics.clear(false, true, false) end
+		local a, m, v, rm, wm = love.graphics.getStencilState()
+		local mr, mg, mb, ma = love.graphics.getColorMask()
+		love.graphics.setStencilState(action, "always", value)
+		love.graphics.setColorMask(false)
+		local ok, err = pcall(func)
+		love.graphics.setStencilState(a, m, v, rm, wm)
+		love.graphics.setColorMask(mr, mg, mb, ma)
+		if not ok then error(err, 0) end
+	else
+		love.graphics.stencil(func, action, value, keepvalues)
+	end
+end
+
+
 ---@class DebugStats
 ---@field LocalLights integer Registered shared local lights, including particle lights.
 ---@field LocalCanvases integer Local lights with allocated illumination caches.
@@ -215,7 +248,7 @@ function DebugOverlay:Draw(Camera, screenX, screenY)
         right, bottom = math.min(right, sx + sw), math.min(bottom, sy + sh)
     end
     love.graphics.setScissor(left, top, math.max(0, right - left), math.max(0, bottom - top))
-    love.graphics.setStencilTest()
+    compatStencilTest()
     love.graphics.setShader()
     love.graphics.setBlendMode("alpha", "alphamultiply")
     love.graphics.setLineStyle("smooth")

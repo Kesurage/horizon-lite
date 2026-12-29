@@ -9,50 +9,36 @@ import java.nio.charset.StandardCharsets;
 /**
  * Process-local, bounded stdout/stderr capture for the standalone runtime.
  *
- * PATCH v1.1.1 (user: "terminal shows nothing while I play — only fps"):
- * two changes make the capture LIVE.
- *  (a) The reader thread no longer only appends to an in-memory tail — it
- *      invokes a lineListener callback on every completed line, the moment
- *      it is read from the pipe. NativeRuntimeConsole is created BEFORE
- *      super.onCreate() starts LÖVE, so lines reach listeners while the
- *      game runs, not only after the next 700ms UI poll.
- *  (b) The native side (ConsoleShim.h via the generated love.cpp wrapper)
- *      now sets stdout/stderr unbuffered, so each print() line is in the
- *      pipe immediately instead of sitting in a 4KB stdio buffer until
- *      process exit — the actual root cause of the empty console.
- * The in-memory tail + snapshot() stay for the floating console panel and
- * the post-run analysis.
+ * v1.5.0 stability: the pipe is 64 KB. If the reader thread ever died (a
+ * transient read error), the pipe filled and the NEXT print() inside the game
+ * blocked forever — the "game froze after a while" class of hang. The reader
+ * now retries instead of exiting, and close() always unblocks it, so a capture
+ * failure can never stall the game itself.
  */
 final class NativeRuntimeConsole implements AutoCloseable {
-    private static final int LIMIT = 32768;
-    /** v1.3.0 RAM fix: lineBuf held the current INCOMPLETE line and had no
-     *  cap — a game printing one huge string with no '\n' (io.write spam,
-     *  a giant table concat) grew it without bound, which is the "RAM
-     *  increases with every trace line" the user measured. Cap it hard:
-     *  a line longer than this is pathological output, not diagnostics —
-     *  keep the head and drop the rest of THAT line. */
-    private static final int LINE_CAP = 16384;
-    /** Listener receives each completed line as it arrives. */
-    interface LineListener { void onLine(String line); }
-
-    private final StringBuilder tail = new StringBuilder();
-    private final StringBuilder lineBuf = new StringBuilder();
-    private LineListener lineListener;
-    private FileDescriptor savedOut, savedErr, readEnd, writeEnd;
-    private Thread reader;
-
-    NativeRuntimeConsole() throws Exception {
-        this(null);
+    /** Receives each completed output line as soon as the pipe delivers it. */
+    interface LineListener {
+        void onLine(String line);
     }
 
+    private static final int LIMIT = 32768;
+    private final StringBuilder tail = new StringBuilder();
+    private final LineListener listener;
+    private FileDescriptor savedOut, savedErr, readEnd, writeEnd;
+    /** Duplicate of the write end kept only to unblock the reader on close. */
+    private FileDescriptor pokeEnd;
+    private Thread reader;
+    private volatile boolean closed;
+
     NativeRuntimeConsole(LineListener listener) throws Exception {
-        lineListener = listener;
+        this.listener = listener;
         try {
             savedOut = Os.dup(FileDescriptor.out);
             savedErr = Os.dup(FileDescriptor.err);
             FileDescriptor[] pipe = Os.pipe();
             readEnd = pipe[0];
             writeEnd = pipe[1];
+            pokeEnd = Os.dup(writeEnd);
             reader = new Thread(this::readLoop, "CodeLove-native-console");
             reader.setDaemon(true);
             reader.start();
@@ -67,55 +53,51 @@ final class NativeRuntimeConsole implements AutoCloseable {
     }
 
     private void readLoop() {
-        try (InputStreamReader input = new InputStreamReader(
-                new FileInputStream(readEnd), StandardCharsets.UTF_8)) {
-            char[] buffer = new char[2048];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                synchronized (tail) {
-                    tail.append(buffer, 0, count);
-                    if (tail.length() > LIMIT) tail.delete(0, tail.length() - LIMIT);
-                }
-                // v1.1.1: dispatch each completed line immediately. Partial
-                // trailing data (no newline yet) waits in lineBuf for the rest.
-                // v1.3.0: cap the incomplete line — pathological no-newline
-                // output can no longer grow lineBuf without bound.
-                synchronized (lineBuf) {
-                    lineBuf.append(buffer, 0, count);
-                    if (lineBuf.length() > LINE_CAP) {
-                        lineBuf.delete(0, lineBuf.length() - LINE_CAP);
+        char[] buffer = new char[2048];
+        StringBuilder partial = new StringBuilder();
+        while (!closed) {
+            try (InputStreamReader input = new InputStreamReader(
+                    new FileInputStream(readEnd), StandardCharsets.UTF_8)) {
+                int count;
+                while (!closed && (count = input.read(buffer)) != -1) {
+                    synchronized (tail) {
+                        tail.append(buffer, 0, count);
+                        if (tail.length() > LIMIT) tail.delete(0, tail.length() - LIMIT);
                     }
-                    dispatchCompleteLines();
+                    if (listener != null) deliverLines(partial, buffer, count);
                 }
-            }
-        } catch (Exception ignored) {
-            // Do not write to stderr from the capture thread.
-        }
-    }
-
-    private void dispatchCompleteLines() {
-        int nl;
-        while ((nl = lineBuf.indexOf("\n")) >= 0) {
-            String line = lineBuf.substring(0, nl);
-            lineBuf.delete(0, nl + 1);
-            if (lineListener != null) {
+            } catch (Exception e) {
+                if (closed) break;
+                // Transient failure: back off and reopen instead of leaving
+                // the write end undrained (a full pipe blocks the game).
                 try {
-                    lineListener.onLine(clean(line));
-                } catch (Exception ignored) {
-                    // a broken listener must never kill the capture thread
+                    Thread.sleep(50);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
                 }
             }
         }
     }
 
-    /** Same noise filter as snapshot(): drop the two known chatty lines,
-     *  strip the [LOVE] prefix. */
-    private static String clean(String line) {
-        if (line.startsWith("Trying to create directory '")
-                && line.endsWith("'")
-                && (line.endsWith("/files/save'") || line.endsWith("/files/game'"))) return null;
-        if (line.equals("pixel format wanted SDL_PIXELFORMAT_RGBA8888 (1), got SDL_PIXELFORMAT_RGBA8888 (1)")) return null;
-        return line.startsWith("[LOVE] ") ? line.substring(7) : line;
+    /** Splits the chunk into complete lines and forwards each one. */
+    private void deliverLines(StringBuilder partial, char[] buffer, int count) {
+        for (int i = 0; i < count; i++) {
+            char c = buffer[i];
+            if (c == '\n') {
+                String line = partial.toString();
+                partial.setLength(0);
+                if (!line.isEmpty()) listener.onLine(line);
+            } else if (c != '\r') {
+                partial.append(c);
+                // Never let one pathological line grow without bound.
+                if (partial.length() > LIMIT) {
+                    String line = partial.toString();
+                    partial.setLength(0);
+                    listener.onLine(line);
+                }
+            }
+        }
     }
 
     String snapshot() {
@@ -123,10 +105,12 @@ final class NativeRuntimeConsole implements AutoCloseable {
             String raw = tail.toString();
             StringBuilder visible = new StringBuilder();
             for (String line : raw.split("\\n", -1)) {
-                String cleaned = clean(line);
-                if (cleaned == null) continue;
+                if (line.startsWith("Trying to create directory '")
+                        && line.endsWith("'")
+                        && (line.endsWith("/files/save'") || line.endsWith("/files/game'"))) continue;
+                if (line.equals("pixel format wanted SDL_PIXELFORMAT_RGBA8888 (1), got SDL_PIXELFORMAT_RGBA8888 (1)")) continue;
                 if (visible.length() > 0) visible.append('\n');
-                visible.append(cleaned);
+                visible.append(line.startsWith("[LOVE] ") ? line.substring(7) : line);
             }
             return visible.toString();
         }
@@ -137,12 +121,31 @@ final class NativeRuntimeConsole implements AutoCloseable {
     }
 
     @Override public void close() {
+        closed = true;
         if (savedOut != null) try { Os.dup2(savedOut, 1); } catch (Exception ignored) {}
         if (savedErr != null) try { Os.dup2(savedErr, 2); } catch (Exception ignored) {}
         closeFd(savedOut);
         closeFd(savedErr);
         closeFd(writeEnd);
-        if (reader == null) closeFd(readEnd);
-        savedOut = savedErr = writeEnd = null;
+        // Nudge a reader parked in read() so it observes the flag and exits;
+        // never close the read end underneath a live reader (fd reuse risk).
+        if (pokeEnd != null) {
+            try {
+                android.system.Os.write(pokeEnd, new byte[]{'\n'}, 0, 1);
+            } catch (Exception ignored) {
+                // Already gone: the reader will see EOF on its own.
+            }
+        }
+        Thread thread = reader;
+        if (thread != null) {
+            try {
+                thread.join(150);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        closeFd(pokeEnd);
+        closeFd(readEnd);
+        savedOut = savedErr = writeEnd = readEnd = pokeEnd = null;
     }
 }

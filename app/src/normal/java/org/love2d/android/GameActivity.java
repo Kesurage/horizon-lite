@@ -98,12 +98,20 @@ public class GameActivity extends SDLActivity {
     private long lastStatsNanos;
     private int lastStatsFrames;
     private boolean statsUnavailable;
+    /** v1.5.0: throttle for the actual-renderer report file. */
+    private long lastRendererRecordNanos;
     private boolean runtimeErrorShown;   // v1.0.3: one live error dialog per run
     private static native int nativeFrameStats();
     private final Runnable standaloneConsolePoller = new Runnable() {
         @Override public void run() {
             if (!standaloneRuntime || standaloneConsole == null
                 || isFinishing() || isDestroyed()) return;
+            // v1.5.0: the editor's console "stop" command — checked on the
+            // same 700ms poll, so it costs nothing extra.
+            if (RuntimeControl.consumeStopRequest(GameActivity.this)) {
+                returnToEditor();
+                return;
+            }
             // v1.0.3 port (user: "logcat and live error handlers aren't
             // working"): the original poller only ran while the console
             // panel was OPEN, so with it closed the run log was never
@@ -607,18 +615,33 @@ public class GameActivity extends SDLActivity {
         String orientation = width > height ? "landscape" : "portrait";
         if (!orientation.equals(floatingConsoleOrientation)) {
             floatingConsoleOrientation = orientation;
+            // v1.5.0 portrait fix: in portrait the console opens directly under
+            // the action capsule (top), where the thumb can reach it and it can
+            // never be covered by the gesture bar at the bottom edge.
             floatingConsoleX = clampFraction(floatingConsolePrefs.getFloat(orientation + "_x", 0.5f));
-            floatingConsoleY = clampFraction(floatingConsolePrefs.getFloat(orientation + "_y", 1f));
+            floatingConsoleY = clampFraction(floatingConsolePrefs.getFloat(orientation + "_y",
+                "portrait".equals(orientation) ? 0f : 1f));
             floatingConsoleWidthDp = floatingConsolePrefs.getInt(orientation + "_width", 0);
             floatingConsoleHeightDp = floatingConsolePrefs.getInt(orientation + "_height", 0);
         }
+        // The action capsule (console / restart / close) sits at the top-right
+        // corner; keep the panel clear of it so both stay reachable.
+        int capsule = "portrait".equals(floatingConsoleOrientation)
+            ? Math.round(56 * density) : 0;
+        floatingConsoleBounds.top = Math.min(floatingConsoleBounds.bottom - 1,
+            floatingConsoleBounds.top + capsule);
         int usableWidth = floatingConsoleBounds.width();
         int usableHeight = floatingConsoleBounds.height();
         boolean compact = width > height && (config.smallestScreenWidthDp < 600
             || usableHeight < Math.round(420 * density));
+        boolean portrait = height >= width;
         int defaultWidth = compact ? Math.min(Math.round(320 * density), Math.round(usableWidth * 0.62f))
             : Math.min(Math.round(520 * density), Math.round(usableWidth * 0.88f));
-        int defaultHeight = compact ? Math.round(usableHeight * 0.40f)
+        // Portrait: taller default panel (32% of the free height, >=180dp) so
+        // the log is readable on a phone; landscape keeps the compact band.
+        int defaultHeight = portrait
+            ? Math.max(Math.round(180 * density), Math.round(usableHeight * 0.32f))
+            : compact ? Math.round(usableHeight * 0.40f)
             : Math.min(Math.round(240 * density), Math.round(usableHeight * 0.36f));
         int panelWidth = boundedSize(floatingConsoleWidthDp > 0
             ? Math.round(floatingConsoleWidthDp * density) : defaultWidth,
@@ -711,6 +734,9 @@ public class GameActivity extends SDLActivity {
         standaloneConsole.setVisibility(visible ? View.VISIBLE : View.GONE);
         standaloneConsole.removeCallbacks(standaloneConsolePoller);
         if (visible) {
+            // v1.5.0: the SDL surface is a sibling added first; make sure the
+            // panel is above it every time it is (re)opened.
+            standaloneConsole.bringToFront();
             layoutStandaloneConsole();
             standaloneConsole.requestApplyInsets();
             standaloneConsole.post(this::layoutStandaloneConsole);
@@ -979,6 +1005,13 @@ public class GameActivity extends SDLActivity {
         lastStatsFrames = frames;
         String name = renderer == 1 ? "OpenGL" : renderer == 2 ? "Vulkan" : "—";
         standaloneConsole.setRuntimeStats(fps, frameTime, name);
+        // v1.5.0: remember the backend that actually presented frames so the
+        // editor can report "requested Vulkan, running OpenGL" honestly.
+        // Throttled: the poll runs ~1.4x/s, the file write only once a second.
+        if (renderer != 0 && now - lastRendererRecordNanos > 1_000_000_000L) {
+            lastRendererRecordNanos = now;
+            RuntimeRenderer.recordActual(this, name);
+        }
     }
 
     @Override

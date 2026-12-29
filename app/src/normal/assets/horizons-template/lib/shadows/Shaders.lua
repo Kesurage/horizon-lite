@@ -109,9 +109,9 @@ Shadows.AberrationShader = love.graphics.newShader [[
 		vec2 offset = vec2(Aberration, 0) / Size;
 		
 		// Get the textures
-		vec4 red = texture2D(texture, texturePos - offset);
-		vec4 green = texture2D(texture, texturePos);
-		vec4 blue = texture2D(texture, texturePos + offset);
+		vec4 red = texture(texture, texturePos - offset);
+		vec4 green = texture(texture, texturePos);
+		vec4 blue = texture(texture, texturePos + offset);
 		
 		return vec4(red.r, green.g, blue.b, green.a);
 	}

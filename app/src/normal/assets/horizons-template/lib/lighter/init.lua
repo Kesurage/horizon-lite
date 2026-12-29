@@ -26,6 +26,39 @@ local vector = require(PATH .. '.libs.vector-light')
 local Class = require(PATH .. '.libs.humpclass')
 local shash = require(PATH .. '.libs.shash')
 
+-- ---------------------------------------------------------------------------
+-- LÖVE 12 compatibility (added by Horizon-Lite): setStencilTest / stencil were
+-- replaced by setStencilMode / setStencilState in 12.0, and the engine now
+-- draws a deprecation overlay when they are called. Prefer the modern API and
+-- fall back to the 11.x one so this file works on both engines.
+-- ---------------------------------------------------------------------------
+local function compatStencilTest(mode, value)
+	if love.graphics.setStencilMode then
+		love.graphics.setStencilMode(mode, value)
+	else
+		love.graphics.setStencilTest(mode, value)
+	end
+end
+
+local function compatStencil(func, action, value, keepvalues)
+	if love.graphics.setStencilState then
+		action = action or "replace"
+		value = value or 1
+		if not keepvalues then love.graphics.clear(false, true, false) end
+		local a, m, v, rm, wm = love.graphics.getStencilState()
+		local mr, mg, mb, ma = love.graphics.getColorMask()
+		love.graphics.setStencilState(action, "always", value)
+		love.graphics.setColorMask(false)
+		local ok, err = pcall(func)
+		love.graphics.setStencilState(a, m, v, rm, wm)
+		love.graphics.setColorMask(mr, mg, mb, ma)
+		if not ok then error(err, 0) end
+	else
+		love.graphics.stencil(func, action, value, keepvalues)
+	end
+end
+
+
 local MEDIAPATH = PATH:gsub("%.", "/")
 
 local defaultGradientImage = love.graphics.newImage(MEDIAPATH .. '/media/default_light.png')
@@ -346,14 +379,14 @@ local Lighter = Class{
   end,
   drawLights = function(self)
     for _, light in ipairs(self.lights) do
-      love.graphics.stencil(self.stencilFunctions[light], "replace", 1)
-      love.graphics.setStencilTest("greater", 0)
+      compatStencil(self.stencilFunctions[light], "replace", 1)
+      compatStencilTest("greater", 0)
       local w, h = light.gradientImage:getDimensions()
       local scale = light.radius / w
       love.graphics.setColor(light.r, light.g, light.b, light.a)
       love.graphics.draw(light.gradientImage, light.x, light.y, 0, scale, scale, w/2, h/2)
       love.graphics.setColor(1,1,1,1)
-      love.graphics.setStencilTest()
+      compatStencilTest()
     end
   end
 }

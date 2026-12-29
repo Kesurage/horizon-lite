@@ -7,6 +7,39 @@ Shadows                                         = require("shadows")
 Transform                                       = require("shadows.Transform")
 local Mask                                      = require("shadows.Mask")
 
+-- ---------------------------------------------------------------------------
+-- LÖVE 12 compatibility (added by Horizon-Lite): setStencilTest / stencil were
+-- replaced by setStencilMode / setStencilState in 12.0, and the engine now
+-- draws a deprecation overlay when they are called. Prefer the modern API and
+-- fall back to the 11.x one so this file works on both engines.
+-- ---------------------------------------------------------------------------
+local function compatStencilTest(mode, value)
+	if love.graphics.setStencilMode then
+		love.graphics.setStencilMode(mode, value)
+	else
+		love.graphics.setStencilTest(mode, value)
+	end
+end
+
+local function compatStencil(func, action, value, keepvalues)
+	if love.graphics.setStencilState then
+		action = action or "replace"
+		value = value or 1
+		if not keepvalues then love.graphics.clear(false, true, false) end
+		local a, m, v, rm, wm = love.graphics.getStencilState()
+		local mr, mg, mb, ma = love.graphics.getColorMask()
+		love.graphics.setStencilState(action, "always", value)
+		love.graphics.setColorMask(false)
+		local ok, err = pcall(func)
+		love.graphics.setStencilState(a, m, v, rm, wm)
+		love.graphics.setColorMask(mr, mg, mb, ma)
+		if not ok then error(err, 0) end
+	else
+		love.graphics.stencil(func, action, value, keepvalues)
+	end
+end
+
+
 --- @class Light: Object
 --- @field World LightWorld? World that owns this light.
 --- @field Settings Settings? Shared settings object from the owning world.
@@ -270,7 +303,7 @@ local function DrawTransmissiveShadows(self, ShadowList, Layer, Red, Green, Blue
 	love.graphics.push("all")
 	love.graphics.setCanvas(self.TransmissionCanvas)
 	love.graphics.setScissor()
-	love.graphics.setStencilTest()
+	compatStencilTest()
 	love.graphics.setShader()
 	love.graphics.clear(0, 0, 0, 0)
 	love.graphics.setBlendMode("alpha", "alphamultiply")
@@ -283,7 +316,7 @@ local function DrawTransmissiveShadows(self, ShadowList, Layer, Red, Green, Blue
 	love.graphics.setCanvas(self.ShadowRenderCanvas)
 	love.graphics.origin()
 	love.graphics.setScissor()
-	love.graphics.setStencilTest()
+	compatStencilTest()
 	love.graphics.setBlendMode("multiply", "premultiplied")
 	love.graphics.setColor(1, 1, 1, 1)
 	TransmissionShader:send("Transmission", { Red, Green, Blue })
@@ -300,7 +333,7 @@ function Light:ResolveShadowCanvas()
 	love.graphics.origin()
 	love.graphics.setShader()
 	love.graphics.setScissor()
-	love.graphics.setStencilTest()
+	compatStencilTest()
 	love.graphics.setBlendMode("replace", "premultiplied")
 	love.graphics.setColor(1, 1, 1, 1)
 	love.graphics.draw(self.ShadowRenderCanvas)

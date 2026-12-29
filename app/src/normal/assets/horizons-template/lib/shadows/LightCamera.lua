@@ -4,6 +4,39 @@ local Shadows = require("shadows")
 local Transform = require("shadows.Transform")
 local Mask = require("shadows.Mask")
 
+-- ---------------------------------------------------------------------------
+-- LÖVE 12 compatibility (added by Horizon-Lite): setStencilTest / stencil were
+-- replaced by setStencilMode / setStencilState in 12.0, and the engine now
+-- draws a deprecation overlay when they are called. Prefer the modern API and
+-- fall back to the 11.x one so this file works on both engines.
+-- ---------------------------------------------------------------------------
+local function compatStencilTest(mode, value)
+	if love.graphics.setStencilMode then
+		love.graphics.setStencilMode(mode, value)
+	else
+		love.graphics.setStencilTest(mode, value)
+	end
+end
+
+local function compatStencil(func, action, value, keepvalues)
+	if love.graphics.setStencilState then
+		action = action or "replace"
+		value = value or 1
+		if not keepvalues then love.graphics.clear(false, true, false) end
+		local a, m, v, rm, wm = love.graphics.getStencilState()
+		local mr, mg, mb, ma = love.graphics.getColorMask()
+		love.graphics.setStencilState(action, "always", value)
+		love.graphics.setColorMask(false)
+		local ok, err = pcall(func)
+		love.graphics.setStencilState(a, m, v, rm, wm)
+		love.graphics.setColorMask(mr, mg, mb, ma)
+		if not ok then error(err, 0) end
+	else
+		love.graphics.stencil(func, action, value, keepvalues)
+	end
+end
+
+
 ---@class CameraFrameMetrics:RenderWorkMetrics
 ---@field Frame integer World-update sequence number; initially 0.
 ---@field StarUpdateMs number CPU milliseconds spent updating this camera's star renderers.
@@ -89,7 +122,7 @@ local function composeCanvas(Camera, Canvas, ReceiverMask, Metrics)
     love.graphics.push("all")
     love.graphics.setCanvas(Canvas)
     love.graphics.setScissor()
-    love.graphics.setStencilTest()
+    compatStencilTest()
     love.graphics.setShader()
     love.graphics.origin()
     love.graphics.clear(world.R, world.G, world.B, world.A)

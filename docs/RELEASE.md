@@ -1,5 +1,47 @@
 # Release notes & signing
 
+## v1.5.0 (LÖVE 12 sync, console, workshop checker, lighting)
+
+- ENGINE: the pinned LÖVE 12.0-dev runtime moves from ad0304f2 to cd273035
+  (2026-12-26), integrating the upstream Vulkan fixes — graceful surface
+  recreation, clampzero wrap mode — plus two compute-shader memory leaks.
+  The preview-metrics and console-shim anchors were re-verified against the
+  new sources, so the patched wrappers still generate.
+- CONSOLE: the editor terminal is now a Source-engine style console — a
+  dense timestamped monospace buffer, a `>` command line with up/down
+  history, a FILTER box, and deterministic commands (help, clear, run, stop,
+  open <file>, find <text>, diag, log on|off, renderer, status, version,
+  crash, echo, history). `stop` reaches the running preview through a small
+  marker file consumed by the runtime's existing 700 ms poll. A starting run
+  opens the console automatically so the first output line is visible.
+- RENDERER: Settings now reports the backend that ACTUALLY presented frames
+  ("requested Vulkan · last run OpenGL (fell back)"), recorded by the
+  runtime through the preview-metrics bridge into a shared file, plus a
+  "run preview to verify" action. Selecting a renderer is no longer a
+  blind toggle.
+- STABILITY: the runtime stdout capture is self-healing — a transient read
+  error used to kill the reader thread, the 64 KB pipe then filled and the
+  next print() inside the game blocked forever. The reader now retries, and
+  close() unblocks it safely without closing the read end under a live
+  reader.
+- WORKSHOP: redesigned browser (category chips ALL/3D/2D/MAPS/UTIL, search,
+  source filter) and a structured CHECK sheet. The checker resolves the
+  plugin's require() graph against the project's lib/ tree, verifies every
+  love.* call against the real LÖVE 12 API catalog, reports syntax, file
+  inventory, entry point, upstream reachability, and an explicit
+  COMPATIBLE / WARNINGS / INCOMPATIBLE verdict, with copy-to-clipboard.
+- LIGHTING: the vendored lighter and shadows plugins no longer call the
+  LÖVE 11 stencil API, which in 12.0 draws a deprecation overlay on screen
+  (the visible "lighting is broken" artefact). They use setStencilMode /
+  setStencilState when available and fall back on 11.x; shadows' shaders use
+  texture() instead of the deprecated texture2D().
+- PREVIEW: in portrait the floating console opens under the action capsule
+  (top, 32% height, min 180dp) instead of the bottom edge where the gesture
+  bar could cover it, and it is raised above the SDL surface on every open.
+- PERFORMANCE: console line timestamps reuse one formatter instead of one
+  allocation per line, and the no-filter path no longer walks every log view
+  on each append.
+
 ## v1.1.0 (lineages reunited, live terminal, startup lag fix)
 
 - The two diverged development lines are MERGED: the v1.0.3 runtime-fix

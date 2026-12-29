@@ -58,6 +58,9 @@ final class CodeEditor {
         void onActiveTabChanged();
         /** v1.0.3 port: the LOG toggle on the terminal changed state. */
         default void onLogAgentToggled(boolean on) {}
+        /** v1.5.0 console: a command the editor itself does not handle.
+         *  Return true when the host executed it. */
+        default boolean onConsoleCommand(String command) { return false; }
 
     }
 
@@ -105,13 +108,25 @@ final class CodeEditor {
     private final LinearLayout footer;
     private final View footerSpacer;
 
-    // ---- Terminal // Output console (v1.0.3 port) ----------------------
+    // ---- Console (v1.5.0: Source-engine style) ------------------------
+    // Output buffer + a real command line: `>` prompt, history with the
+    // up/down keys, deterministic built-in commands, timestamped lines.
     private LinearLayout consolePanel;
     private TextView consoleBadge;
     private TextView consoleChevron;
     private LinearLayout consoleLogs;
-    private android.widget.ScrollView terminalScroll; // v1.0.2: auto-scroll
+    private android.widget.ScrollView terminalScroll; // auto-scroll
     private boolean consoleExpanded;
+    private android.widget.EditText consoleInput;
+    private android.view.View consoleInputRow;
+    private TextView consoleFilterButton;
+    private android.widget.EditText consoleFilter;
+    private TextView consoleCount;
+    private final java.util.ArrayDeque<String> consoleHistory = new java.util.ArrayDeque<>();
+    private int consoleHistoryIndex;
+    private boolean consoleAtBottom = true;
+    private static final int CONSOLE_MAX_LINES = 400;
+    private java.text.SimpleDateFormat consoleStamp;
 
     // ---- v1.4.3 restore: in-file find bar (header SEARCH button) ------
     private LinearLayout findBar;
@@ -371,13 +386,13 @@ final class CodeEditor {
 
     }
 
-    /** Builds the reference HTML console: a 34dp header strip that expands
-     *  into a 180dp scrolling log area. Lives between the editor and the
-     *  footer row. (v1.0.3 port — the merged tree had no terminal panel,
-     *  which is why the run log had nowhere to land.) */
+    /**
+     * v1.5.0 console: the Source-engine console model — a dense monospace
+     * output buffer, a command line at the bottom (`>`), and no decoration
+     * that does not carry information. Tapping the header collapses it to a
+     * 34dp strip; the input line only exists while expanded.
+     */
     private void applyHudChrome() {
-        // TERMINAL // OUTPUT panel: collapsed to a 34dp header by default,
-        // expands on tap.
         consolePanel = new LinearLayout(activity);
         consolePanel.setOrientation(LinearLayout.VERTICAL);
         consolePanel.setBackgroundColor(Workspace.SHEET_CONTROL_BOTTOM);
@@ -397,11 +412,11 @@ final class CodeEditor {
         dotLp.rightMargin = dp(8);
         titleGroup.addView(consoleDot, dotLp);
         TextView consoleTitle = new TextView(activity);
-        consoleTitle.setText("TERMINAL // OUTPUT");
+        consoleTitle.setText("CONSOLE");
         consoleTitle.setTextColor(Workspace.COLOR_FOLDER);
         consoleTitle.setTextSize(11);
-        consoleTitle.setTypeface(Typeface.MONOSPACE);
-        consoleTitle.setLetterSpacing(0.08f);
+        consoleTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        consoleTitle.setLetterSpacing(0.10f);
         titleGroup.addView(consoleTitle, new LinearLayout.LayoutParams(-2, -2));
         consoleBadge = new TextView(activity);
         consoleBadge.setText("READY");
@@ -413,40 +428,30 @@ final class CodeEditor {
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(-2, -2);
         badgeLp.leftMargin = dp(8);
         titleGroup.addView(consoleBadge, badgeLp);
+        consoleCount = new TextView(activity);
+        consoleCount.setText("");
+        consoleCount.setTextColor(Workspace.COLOR_MUTED);
+        consoleCount.setTextSize(9);
+        consoleCount.setTypeface(Typeface.MONOSPACE);
+        LinearLayout.LayoutParams countLp = new LinearLayout.LayoutParams(-2, -2);
+        countLp.leftMargin = dp(8);
+        titleGroup.addView(consoleCount, countLp);
         consoleHeader.addView(titleGroup, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        // Offline terminal log handler toggle (v1.0.3): ON = detailed
-        // deterministic run-log reports after every preview; OFF = quiet.
-        TextView agentToggle = new TextView(activity);
-        agentToggle.setText("LOG ✕");
-        agentToggle.setTextColor(Workspace.COLOR_MUTED);
-        agentToggle.setTextSize(9);
-        agentToggle.setTypeface(Typeface.MONOSPACE);
-        agentToggle.setPadding(dp(6), dp(2), dp(6), dp(2));
-        agentToggle.setBackground(HorizonsKit.smoothControl(
+        // Filter: show only lines containing the text (Source console filter).
+        consoleFilterButton = new TextView(activity);
+        consoleFilterButton.setText("FILTER");
+        consoleFilterButton.setTextColor(Workspace.COLOR_MUTED);
+        consoleFilterButton.setTextSize(9);
+        consoleFilterButton.setTypeface(Typeface.MONOSPACE);
+        consoleFilterButton.setPadding(dp(6), dp(2), dp(6), dp(2));
+        consoleFilterButton.setBackground(HorizonsKit.smoothControl(
             Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
             Workspace.SHEET_BORDER, 2));
-        HorizonsKit.hudPress(agentToggle);
-        // chip visual binding, re-runnable so the toggle updates on click
-        final Runnable bind = () -> {
-            boolean on = HorizonsRunLog.isEnabled(activity);
-            agentToggle.setText(on ? "LOG ●" : "LOG ✕");
-            agentToggle.setTextColor(on ? Workspace.SHEET_GOLD : Workspace.COLOR_MUTED);
-        };
-        bind.run();
-        agentToggle.setOnClickListener(v -> {
-            boolean on = !HorizonsRunLog.isEnabled(activity);
-            HorizonsRunLog.setEnabled(activity, on);
-            bind.run(); // re-run the chip's visual binding
-            appendLog(on
-                ? "[logs] offline log handler ON — detailed reports to terminal_log/"
-                : "[logs] log handler OFF — editor back to normal.",
-                Workspace.SHEET_GOLD);
-            listener.onLogAgentToggled(on);
-        });
-        LinearLayout.LayoutParams agentLp = new LinearLayout.LayoutParams(-2, -2);
-        agentLp.rightMargin = dp(8);
-        consoleHeader.addView(agentToggle, agentLp);
+        consoleFilterButton.setOnClickListener(v -> toggleConsoleFilter());
+        LinearLayout.LayoutParams filterLp = new LinearLayout.LayoutParams(-2, -2);
+        filterLp.rightMargin = dp(8);
+        consoleHeader.addView(consoleFilterButton, filterLp);
 
         TextView clearButton = new TextView(activity);
         clearButton.setText("CLEAR");
@@ -457,10 +462,7 @@ final class CodeEditor {
         clearButton.setBackground(HorizonsKit.smoothControl(
             Workspace.SHEET_CONTROL_TOP, Workspace.SHEET_CONTROL_BOTTOM,
             Workspace.SHEET_BORDER, 2));
-        clearButton.setOnClickListener(v -> {
-            consoleLogs.removeAllViews();
-            appendLog("[CLEARED] Terminal buffer purged.", Workspace.COLOR_MUTED);
-        });
+        clearButton.setOnClickListener(v -> clearConsole());
         LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(-2, -2);
         clearLp.rightMargin = dp(8);
         consoleHeader.addView(clearButton, clearLp);
@@ -474,62 +476,319 @@ final class CodeEditor {
 
         consoleLogs = new LinearLayout(activity);
         consoleLogs.setOrientation(LinearLayout.VERTICAL);
-        consoleLogs.setPadding(dp(12), dp(8), dp(12), dp(8));
+        consoleLogs.setPadding(dp(10), dp(6), dp(10), dp(6));
         consoleLogs.setBackgroundColor(Workspace.SHEET_BORDER);
 
-        // ScrollView wrapper gives the log area its own scroll.
-        // PATCH v1.0.2: keep the reference — new log lines now scroll the
-        // view to the newest entry (appendLog) instead of silently
-        // landing below the fold, which made the terminal look dead.
         terminalScroll = new android.widget.ScrollView(activity);
         terminalScroll.addView(consoleLogs, new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        terminalScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            View child = terminalScroll.getChildAt(0);
+            if (child == null) return;
+            int max = child.getBottom() - terminalScroll.getHeight()
+                - terminalScroll.getPaddingTop() - terminalScroll.getPaddingBottom();
+            consoleAtBottom = max <= 0 || y >= max - dp(4);
+        });
+
+        // Command line: `>` prompt + input + RUN. Enter runs the command.
+        LinearLayout inputRow = new LinearLayout(activity);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        inputRow.setPadding(dp(10), dp(4), dp(6), dp(4));
+        inputRow.setBackgroundColor(Workspace.SHEET_CONTROL_TOP);
+        TextView prompt = new TextView(activity);
+        prompt.setText(">");
+        prompt.setTextColor(Workspace.SHEET_GOLD);
+        prompt.setTextSize(13);
+        prompt.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        prompt.setPadding(0, 0, dp(6), 0);
+        inputRow.addView(prompt, new LinearLayout.LayoutParams(-2, -2));
+        consoleInput = new android.widget.EditText(activity);
+        consoleInput.setHint("type help for commands");
+        consoleInput.setTextSize(12);
+        consoleInput.setTextColor(Workspace.COLOR_TEXT);
+        consoleInput.setHintTextColor(Workspace.COLOR_MUTED);
+        consoleInput.setTypeface(Typeface.MONOSPACE);
+        consoleInput.setBackgroundColor(Workspace.SHEET_PANEL_TOP);
+        consoleInput.setPadding(dp(8), dp(5), dp(8), dp(5));
+        consoleInput.setSingleLine(true);
+        consoleInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        consoleInput.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+                || (ev != null && ev.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER
+                    && ev.getAction() == android.view.KeyEvent.ACTION_DOWN)) {
+                submitConsoleInput();
+                return true;
+            }
+            return false;
+        });
+        // Up/down recall the command history, like the Source console.
+        consoleInput.setOnKeyListener((v, keyCode, event) -> {
+            if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
+            if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+                recallHistory(-1);
+                return true;
+            }
+            if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
+                recallHistory(1);
+                return true;
+            }
+            return false;
+        });
+        consoleInputRow = inputRow;
+        inputRow.addView(consoleInput, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView runKey = new TextView(activity);
+        runKey.setText("RUN");
+        runKey.setTextColor(Workspace.SHEET_GOLD);
+        runKey.setTextSize(10);
+        runKey.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        runKey.setGravity(Gravity.CENTER);
+        runKey.setPadding(dp(10), dp(6), dp(10), dp(6));
+        runKey.setBackground(HorizonsKit.smoothControl(
+            Workspace.SHEET_CONTROL_BOTTOM, Workspace.SHEET_CONTROL_TOP,
+            Workspace.SHEET_BORDER, 6));
+        runKey.setOnClickListener(v -> submitConsoleInput());
+        LinearLayout.LayoutParams runLp = new LinearLayout.LayoutParams(-2, -2);
+        runLp.leftMargin = dp(6);
+        inputRow.addView(runKey, runLp);
+
+        // Filter row (hidden until FILTER is tapped).
+        LinearLayout filterRow = new LinearLayout(activity);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setGravity(Gravity.CENTER_VERTICAL);
+        filterRow.setPadding(dp(10), dp(2), dp(6), dp(2));
+        consoleFilter = new android.widget.EditText(activity);
+        consoleFilter.setHint("filter output");
+        consoleFilter.setTextSize(11);
+        consoleFilter.setTextColor(Workspace.COLOR_TEXT);
+        consoleFilter.setHintTextColor(Workspace.COLOR_MUTED);
+        consoleFilter.setTypeface(Typeface.MONOSPACE);
+        consoleFilter.setBackgroundColor(Workspace.SHEET_PANEL_TOP);
+        consoleFilter.setPadding(dp(8), dp(4), dp(8), dp(4));
+        consoleFilter.setSingleLine(true);
+        consoleFilter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                applyConsoleFilter();
+            }
+        });
+        filterRow.addView(consoleFilter, new LinearLayout.LayoutParams(0, -2, 1f));
+        filterRow.setVisibility(View.GONE);
+        consoleFilter.setTag(filterRow);
 
         consolePanel.addView(consoleHeader, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(34)));
+        consolePanel.addView(filterRow, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, -2));
         consolePanel.addView(terminalScroll, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(146)));
-
-        appendLog("SYS_INIT: OK // NEURAL_LINK: SYNCED", Workspace.COLOR_FOLDER);
-        appendLog("Tap run or \u25B6 to execute Lua script.", Workspace.COLOR_MUTED);
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        consolePanel.addView(inputRow, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, -2));
 
         view.addView(consolePanel, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(34)));
+        setConsoleState(false);
+
+        appendLogRaw("SYS_INIT: OK // CONSOLE READY", Workspace.COLOR_FOLDER);
+        appendLogRaw("type help for commands, or run the project to stream its output here",
+            Workspace.COLOR_MUTED);
     }
 
-    /** Collapsed/expanded terminal console (34dp <-> 180dp). */
+    /** Collapsed/expanded console (34dp strip <-> 220dp console). */
     private void setConsoleState(boolean expand) {
         consoleExpanded = expand;
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams)
             consolePanel.getLayoutParams();
-        lp.height = expand ? dp(180) : dp(34);
+        lp.height = expand ? dp(220) : dp(34);
         consolePanel.setLayoutParams(lp);
         consoleChevron.setText(expand ? "\u25B2" : "\u25BC");
+        // Collapsed: only the 34dp header stays, so a 48dp EditText can never
+        // squeeze the strip or grab focus behind the editor.
+        int bodyVisibility = expand ? View.VISIBLE : View.GONE;
+        if (terminalScroll != null) terminalScroll.setVisibility(bodyVisibility);
+        if (consoleInputRow != null) consoleInputRow.setVisibility(bodyVisibility);
+        if (!expand && consoleFilter != null && consoleFilter.getTag() instanceof View) {
+            ((View) consoleFilter.getTag()).setVisibility(View.GONE);
+            consoleFilterButton.setTextColor(Workspace.COLOR_MUTED);
+        }
+        if (consoleInput != null) {
+            boolean focusable = expand;
+            consoleInput.setFocusable(focusable);
+            consoleInput.setFocusableInTouchMode(focusable);
+            if (!focusable) consoleInput.clearFocus();
+        }
     }
 
-    /** Appends one log line to the TERMINAL panel (muted HUD readout).
-     *  PATCH v1.0.2 (user: "terminal doesn't work"): after adding the
-     *  line, the terminal now (a) scrolls itself to the newest entry —
-     *  new lines used to land below the fold, so the panel looked stale
-     *  or dead — and (b) caps the buffer at 200 lines so a long session
-     *  cannot grow the view unbounded. */
-    void appendLog(String text, int color) {
+    /** Shows/hides the filter row and applies (or clears) the filter. */
+    private void toggleConsoleFilter() {
+        if (consoleFilter == null) return;
+        android.view.View row = (android.view.View) consoleFilter.getTag();
+        boolean show = row.getVisibility() != View.VISIBLE;
+        row.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            consoleFilterButton.setTextColor(Workspace.SHEET_GOLD);
+            consoleFilter.requestFocus();
+        } else {
+            consoleFilterButton.setTextColor(Workspace.COLOR_MUTED);
+            consoleFilter.setText("");
+            applyConsoleFilter();
+        }
+    }
+
+    /** Hides console lines that do not contain the filter text. */
+    private void applyConsoleFilter() {
+        if (consoleLogs == null || consoleFilter == null) return;
+        String needle = consoleFilter.getText().toString().trim().toLowerCase(Locale.ROOT);
+        if (needle.isEmpty()) {
+            // Fast path: no filter means every line is visible. Walking all
+            // children on every append wasted layout time during long runs.
+            for (int i = 0; i < consoleLogs.getChildCount(); i++) {
+                View line = consoleLogs.getChildAt(i);
+                if (line.getVisibility() != View.VISIBLE) line.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        for (int i = 0; i < consoleLogs.getChildCount(); i++) {
+            View line = consoleLogs.getChildAt(i);
+            if (!(line instanceof TextView)) continue;
+            String text = ((TextView) line).getText().toString().toLowerCase(Locale.ROOT);
+            line.setVisibility(text.contains(needle) ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** Clears the console buffer (Source console: `clear`). */
+    private void clearConsole() {
         if (consoleLogs == null) return;
+        consoleLogs.removeAllViews();
+        updateConsoleCount();
+    }
+
+    /** Handles one command line: built-ins first, then the host (Workspace). */
+    private void submitConsoleInput() {
+        if (consoleInput == null) return;
+        String raw = consoleInput.getText().toString().trim();
+        consoleInput.setText("");
+        if (raw.isEmpty()) return;
+        String command = raw.toLowerCase(Locale.ROOT);
+        appendLogRaw("] " + raw, Workspace.SHEET_GOLD);
+        if (consoleHistory.isEmpty() || !consoleHistory.peekLast().equals(raw)) {
+            consoleHistory.addLast(raw);
+            while (consoleHistory.size() > 50) consoleHistory.removeFirst();
+        }
+        consoleHistoryIndex = consoleHistory.size();
+
+        if (command.equals("help")) {
+            printHelp();
+        } else if (command.equals("clear") || command.equals("cls")) {
+            clearConsole();
+        } else if (command.startsWith("echo ")) {
+            appendLogRaw(raw.substring(5), Workspace.COLOR_TEXT);
+        } else if (command.equals("history")) {
+            int n = 1;
+            for (String h : consoleHistory) appendLogRaw("  " + (n++) + "  " + h, Workspace.COLOR_MUTED);
+        } else if (command.equals("log on") || command.equals("log off")) {
+            boolean on = command.endsWith("on");
+            HorizonsRunLog.setEnabled(activity, on);
+            appendLogRaw("[logs] log handler " + (on ? "ON" : "OFF"),
+                on ? Workspace.SHEET_GOLD : Workspace.COLOR_MUTED);
+            listener.onLogAgentToggled(on);
+        } else if (command.startsWith("find ")) {
+            String query = raw.substring(5).trim();
+            if (query.isEmpty()) {
+                appendLogRaw("usage: find <text>", Workspace.COLOR_MUTED);
+            } else {
+                toggleFindBar();
+                if (findField != null) findField.setText(query);
+            }
+        } else if (command.equals("renderer")) {
+            appendLogRaw("[renderer] " + RuntimeRenderer.status(activity), Workspace.COLOR_TEXT);
+        } else if (command.equals("version")) {
+            appendLogRaw("[version] Horizon-Lite " + BuildConfig.VERSION_NAME
+                + " · engine LÖVE 12.0", Workspace.COLOR_TEXT);
+        } else if (command.equals("crash")) {
+            String last = CrashNote.last(activity);
+            appendLogRaw(last == null ? "[crash] no crash recorded" : "[crash] " + last,
+                last == null ? Workspace.COLOR_MUTED : Workspace.COLOR_DANGER);
+        } else if (!listener.onConsoleCommand(raw)) {
+            appendLogRaw("unknown command \"" + raw + "\" — type help", Workspace.COLOR_DANGER);
+        }
+    }
+
+    /** Up/down through the command history (Source console behaviour). */
+    private void recallHistory(int direction) {
+        if (consoleHistory.isEmpty() || consoleInput == null) return;
+        java.util.ArrayList<String> all = new java.util.ArrayList<>(consoleHistory);
+        consoleHistoryIndex = Math.max(0, Math.min(all.size(), consoleHistoryIndex + direction));
+        if (consoleHistoryIndex == all.size()) {
+            consoleInput.setText("");
+            consoleInput.setSelection(0);
+            return;
+        }
+        consoleInput.setText(all.get(consoleHistoryIndex));
+        consoleInput.setSelection(consoleInput.getText().length());
+    }
+
+    private void printHelp() {
+        String[] lines = {
+            "console commands:",
+            "  help              this list",
+            "  clear             clear the buffer",
+            "  run               run the project (streams its output here)",
+            "  stop              stop the running preview",
+            "  open <file>       open a project file in the editor",
+            "  find <text>       search the open file",
+            "  diag              scan the project for errors",
+            "  log on|off        detailed run-log reports",
+            "  renderer          requested vs actual backend",
+            "  status            project + app status",
+            "  version           app + engine version",
+            "  crash             last recorded crash",
+            "  echo <text>       print text",
+            "  history           command history",
+        };
+        for (String line : lines) appendLogRaw(line, Workspace.COLOR_MUTED);
+    }
+
+    /** One console line, timestamped like the Source console. */
+    private void appendLogRaw(String text, int color) {
+        if (consoleLogs == null) return;
+        if (consoleStamp == null) {
+            // One formatter instead of one per line: long print() runs were
+            // allocating thousands of SimpleDateFormat objects on the UI thread.
+            consoleStamp = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US);
+        }
         TextView entry = new TextView(activity);
-        entry.setText(text);
+        entry.setText("[" + consoleStamp.format(new java.util.Date()) + "] " + text);
         entry.setTextColor(color);
         entry.setTextSize(11);
         entry.setTypeface(Typeface.MONOSPACE);
         consoleLogs.addView(entry, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        // cap: drop the oldest entries beyond 200
-        while (consoleLogs.getChildCount() > 200) {
+        while (consoleLogs.getChildCount() > CONSOLE_MAX_LINES) {
             consoleLogs.removeViewAt(0);
         }
-        // keep the newest line in view
-        if (terminalScroll != null) {
+        updateConsoleCount();
+        if (consoleAtBottom && terminalScroll != null) {
             terminalScroll.post(() -> terminalScroll.fullScroll(View.FOCUS_DOWN));
         }
+        applyConsoleFilter();
+    }
+
+    private void updateConsoleCount() {
+        if (consoleCount != null) {
+            consoleCount.setText(consoleLogs.getChildCount() + " lines");
+        }
+    }
+
+    /** Appends one log line to the console (timestamped, auto-scrolled). */
+    void appendLog(String text, int color) {
+        appendLogRaw(text, color);
+    }
+
+    /** Opens the console so a starting run's output is visible immediately. */
+    void expandConsole() {
+        if (consolePanel != null && !consoleExpanded) setConsoleState(true);
     }
 
     /** Updates the TERMINAL badge (READY / RUNNING / EXIT 0). */

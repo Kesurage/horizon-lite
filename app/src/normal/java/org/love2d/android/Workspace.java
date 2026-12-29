@@ -418,6 +418,12 @@ public final class Workspace {
     public static void onHostResume(Activity activity) {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity && !workspace.disposed) {
+            // v1.5.0: if the runtime died while we were away (crash, swipe
+            // from recents, console stop), do not leave the play button stuck.
+            if (workspace.playing && !workspace.runtimeProcessAlive()) {
+                workspace.playing = false;
+                workspace.updatePlayButton();
+            }
             if (workspace.playing) {
                 workspace.playing = false;
                 workspace.updatePlayButton();
@@ -517,6 +523,89 @@ public final class Workspace {
                 activity.runOnUiThread(Workspace.this::launchStandalonePlayback);
             }
         };
+    }
+
+    /** True while the separate :codelove_runtime process is alive. Used to
+     *  confirm a console `stop` really ended the preview instead of leaving
+     *  the play button stuck. */
+    private boolean runtimeProcessAlive() {
+        try {
+            android.app.ActivityManager manager = (android.app.ActivityManager)
+                activity.getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager == null) return false;
+            String suffix = ":codelove_runtime";
+            for (android.app.ActivityManager.RunningAppProcessInfo info
+                    : manager.getRunningAppProcesses()) {
+                if (info.processName != null && info.processName.endsWith(suffix)) return true;
+            }
+        } catch (Exception ignored) {
+            // Unknown is safer than a false "stopped": report alive.
+            return true;
+        }
+        return false;
+    }
+
+    /** v1.5.0 console `diag`: deterministic scan of the whole project into
+     *  terminal_log/ plus a summary in the console. */
+    private void runProjectDiagnostics() {
+        if (activeProject == null) {
+            editor.appendLog("[diag] no project open", COLOR_MUTED);
+            return;
+        }
+        final File root = activeProject;
+        final DirectSafStorage storage = activeSafStorage;
+        HorizonsDiagnostics.run(new HorizonsDiagnostics.Host() {
+            @Override public Activity activity() { return activity; }
+            @Override public File projectRoot() { return root; }
+            @Override public List<String> luaFiles() {
+                ArrayList<String> out = new ArrayList<>();
+                collectLuaFiles(root, storage, "", out);
+                return out;
+            }
+            @Override public String readFile(String relPath) {
+                try {
+                    File f = resolveRelativeFile(root, relPath);
+                    return f == null ? null : readProjectFileRaw(f);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+            @Override public void writeFile(String relPath, String content) {
+                createRelativeFile(root, relPath, content);
+            }
+            @Override public void terminalLog(String line, int color) {
+                activity.runOnUiThread(() -> editor.appendLog(line, color));
+            }
+        });
+    }
+
+    /** Recursive .lua listing that works through SAF as well as plain files. */
+    private void collectLuaFiles(File dir, DirectSafStorage storage,
+                                 String prefix, ArrayList<String> out) {
+        if (dir == null || out.size() > 2000) return;
+        File[] kids;
+        if (storage != null && storage.contains(dir)) {
+            try {
+                List<DirectSafStorage.Entry> entries = storage.list(dir);
+                kids = new File[entries.size()];
+                for (int i = 0; i < entries.size(); i++) kids[i] = entries.get(i).file;
+            } catch (IOException e) {
+                return;
+            }
+        } else {
+            kids = dir.listFiles();
+        }
+        if (kids == null) return;
+        for (File f : kids) {
+            String name = f.getName();
+            if (name.startsWith(".")) continue;
+            String rel = prefix + name;
+            if (f.isDirectory()) {
+                collectLuaFiles(f, storage, rel + "/", out);
+            } else if (name.endsWith(".lua")) {
+                out.add(rel);
+            }
+        }
     }
 
     public static void onHostDestroy(Activity activity) {
@@ -735,6 +824,67 @@ public final class Workspace {
                 applyLayout();
                 renderTree();
                 saveState();
+            }
+
+            /** v1.5.0 console commands that need the workspace (run, stop,
+             *  open, diag, status). Everything else is handled by the editor. */
+            @Override
+            public boolean onConsoleCommand(String command) {
+                String cmd = command.trim().toLowerCase(java.util.Locale.ROOT);
+                if (cmd.equals("run")) {
+                    editor.appendLog("[run] starting preview …", Workspace.SHEET_GOLD);
+                    launchStandalonePlayback();
+                    return true;
+                }
+                if (cmd.equals("stop")) {
+                    if (!playing) {
+                        editor.appendLog("[stop] nothing is running", Workspace.COLOR_MUTED);
+                    } else {
+                        editor.appendLog("[stop] asking the runtime to stop …", Workspace.SHEET_GOLD);
+                        RuntimeControl.requestStop(activity);
+                        // The runtime answers on its 700ms poll; confirm the
+                        // process actually left instead of assuming it did.
+                        root.postDelayed(() -> {
+                            if (disposed) return;
+                            if (!runtimeProcessAlive()) {
+                                playing = false;
+                                updatePlayButton();
+                                editor.appendLog("[stop] preview stopped", Workspace.COLOR_IMAGE);
+                            } else {
+                                editor.appendLog("[stop] still running — press back in the preview",
+                                    Workspace.COLOR_MUTED);
+                            }
+                        }, 900L);
+                    }
+                    return true;
+                }
+                if (cmd.startsWith("open ")) {
+                    String name = command.trim().substring(5).trim();
+                    if (name.isEmpty() || activeProject == null) {
+                        editor.appendLog("usage: open <file>", Workspace.COLOR_MUTED);
+                        return true;
+                    }
+                    File target = resolveRelativeFile(activeProject, name);
+                    if (target == null || !target.isFile()) {
+                        editor.appendLog("[open] no such file: " + name, Workspace.COLOR_DANGER);
+                    } else {
+                        openInEditor(target);
+                        editor.appendLog("[open] " + name, Workspace.COLOR_TEXT);
+                    }
+                    return true;
+                }
+                if (cmd.equals("diag")) {
+                    runProjectDiagnostics();
+                    return true;
+                }
+                if (cmd.equals("status")) {
+                    editor.appendLog("[status] project "
+                        + (activeProject == null ? "none" : activeProject.getName())
+                        + " · playing " + (playing ? "yes" : "no")
+                        + " · " + RuntimeRenderer.status(activity), Workspace.COLOR_TEXT);
+                    return true;
+                }
+                return false;
             }
         });
         // v1.4.3 restore: SAVE first, then RUN, then SEARCH, then CANCEL —
@@ -1020,8 +1170,7 @@ public final class Workspace {
         String renderer = RuntimeRenderer.selected(activity);
         content.addView(buildSettingsRow(
             WorkspaceIconView.RENDERER, activity.getString(R.string.cl_renderer),
-            activity.getString(R.string.cl_renderer_status,
-                RuntimeRenderer.VULKAN.equals(renderer) ? "Vulkan" : "OpenGL"),
+            RuntimeRenderer.status(activity),
             v -> {
                 if (settingsDialog != null) settingsDialog.dismiss();
                 showRendererChooser();
@@ -1210,6 +1359,20 @@ public final class Workspace {
         String current = RuntimeRenderer.selected(activity);
         boolean vulkanSupported = RuntimeRenderer.supportsVulkan(activity);
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+
+        // v1.5.0: verification block. The engine tries the requested backend
+        // first and falls back silently, so "selected" alone proves nothing.
+        // The runtime reports the backend that really presented frames.
+        TextView verify = new TextView(activity);
+        verify.setText(RuntimeRenderer.status(activity));
+        verify.setTextColor(COLOR_MUTED);
+        verify.setTextSize(12);
+        verify.setPadding(dp(12), dp(10), dp(12), dp(10));
+        verify.setBackground(box(COLOR_FIELD, 10, false));
+        LinearLayout.LayoutParams verifyLp = new LinearLayout.LayoutParams(-1, -2);
+        verifyLp.setMargins(0, 0, 0, dp(12));
+        content.addView(verify, verifyLp);
+
         String[] values = {RuntimeRenderer.OPENGL, RuntimeRenderer.VULKAN};
         String[] names = {"OpenGL", "Vulkan"};
         int[] descriptions = {R.string.cl_renderer_opengl_desc,
@@ -1254,6 +1417,23 @@ public final class Workspace {
             if (i != 0) rowLp.topMargin = dp(8);
             content.addView(row, rowLp);
         }
+
+        // v1.5.0: honest verification — the only proof is a real preview run.
+        TextView test = new TextView(activity);
+        test.setText("RUN PREVIEW TO VERIFY");
+        test.setTextColor(SHEET_GOLD);
+        test.setTextSize(11);
+        test.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        test.setGravity(Gravity.CENTER);
+        test.setPadding(dp(12), dp(10), dp(12), dp(10));
+        test.setBackground(box(COLOR_FIELD, 10, false));
+        LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(-1, -2);
+        testLp.topMargin = dp(12);
+        content.addView(test, testLp);
+        test.setOnClickListener(v -> {
+            dialog.dismiss();
+            launchStandalonePlayback();
+        });
 
         TextView cancel = new TextView(activity);
         cancel.setText(R.string.cl_cancel);
@@ -3860,6 +4040,9 @@ public final class Workspace {
         intent.putExtra(EXTRA_RUNTIME_PROJECT, project.getAbsolutePath());
         playing = true;
         updatePlayButton();
+        // v1.5.0: a starting run opens the console so its first output line
+        // is visible without hunting for the strip.
+        if (editor != null) editor.expandConsole();
         // v1.0.3 live terminal: the editor process starts tailing the
         // cross-process run-log channel NOW — output lines land in the
         // TERMINAL panel WHILE the preview runs, not only after return.

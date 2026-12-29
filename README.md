@@ -11,7 +11,9 @@ horizons-lite takes the CodeLove 1.3.0 source (which we co-created) as its found
 
 | Feature | What it does |
 | --- | --- |
-| **Workshop** (`LIB` button) | One-tap install/uninstall of classic LÖVE libraries into the project's `lib/` — g3d, Menori, hump, bump.lua, STI, STALKER-X, anim8, tiny-ecs, lighter, shadows, json.lua, lurker — vendored, works offline |
+| **Workshop** (`LIB` button) | Browse, install and uninstall classic LÖVE libraries into the project's `lib/` — g3d, Menori, hump, bump.lua, STI, STALKER-X, anim8, tiny-ecs, lighter, shadows, json.lua, lurker — with category filters, offline install, and a deterministic **CHECK** that verifies the real files against the LÖVE 12 API, the require() graph and the project's `lib/` tree |
+| **Console** | A Source-engine style console in the editor: timestamped output, a `>` command line with history, a filter box, and commands such as `run`, `stop`, `open <file>`, `find <text>`, `diag`, `renderer`, `status` |
+| **Renderer report** | Settings shows the backend that actually presented frames (requested Vulkan vs. last run), and the runtime console displays live FPS/frame time/backend |
 
 Everything CodeLove had stays: Lua syntax editor (Sora), SAF project folders, in-game console, `.love` import/export, offline per-game APK/AAB export, themes, languages (EN/PT/ES).
 

@@ -2,59 +2,56 @@ package org.love2d.android;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
- * Plugin system + workshop: an asset-library-style browser for the game
- * project. Live search field, a source filter (Bundled / All), and clear
- * per-plugin requirements (folder, require line, what it needs). Catalog
- * entries install into lib/ (which conf.lua's package.path already
- * resolves), each carries an id/version/what.
+ * Plugin Workshop — a LÖVE 12 aware library browser with a deterministic
+ * checker. Nothing here talks to a model or needs a key: the CHECK report is
+ * computed from the files that are really on disk.
  *
- * The CHECK button is fully deterministic — no remote model, no key, no
- * inference. It scans the installed plugin's real files and reports:
- * structure, require-path resolution, Lua syntax health, load-order,
- * version/ID, plus an ONLINE source probe (plain HTTP reachability of the
- * plugin's upstream repo) when the network is available. Everything the
- * report says is derived from the files on disk — nothing is guessed.
- *
- * Catalog entries mirror the vendored, attributed libraries (see
- * lib/README.md + ATTRIBUTIONS.md) plus LÖVE community classics; installing
- * copies the template assets bundled with the app.
+ * v1.5.0 redesign:
+ *  - category filter (ALL / 3D / 2D / MAPS / UTIL) on top of search;
+ *  - a structured report sheet instead of a wall of console lines;
+ *  - the checker resolves the plugin's own require() graph against the
+ *    project's lib/ tree, verifies every love.* call against the real LÖVE 12
+ *    API catalog, and reports an explicit engine verdict;
+ *  - install state, entry point, file inventory and sizes stay in the report
+ *    so a broken install is obvious at a glance.
  */
 final class HorizonsWorkshop {
     private HorizonsWorkshop() {}
 
     /** One plugin in the catalog / installed set. */
     static final class Plugin {
-        final String id;      // require name / folder id
-        final String name;   // display name
-        final String what;   // what it does
-        final String version; // catalog version
+        final String id;       // require name / folder id
+        final String name;     // display name
+        final String what;     // what it does
+        final String version;  // catalog version
         final String license;
-        final String url;    // source repo
-        final String needs;  // PATCH 1: requirements shown on the card
-        Plugin(String id, String name, String what, String version, String license, String url) {
-            this.id = id;
-            this.name = name;
-            this.what = what;
-            this.version = version;
-            this.license = license;
-            this.url = url;
-            this.needs = "";
-        }
-        Plugin(String id, String name, String what, String version, String license, String url, String needs) {
+        final String url;      // source repo
+        final String needs;    // requirements shown on the card
+        final String category; // 3D / 2D / MAPS / UTIL
+        Plugin(String id, String name, String what, String version,
+               String license, String url, String needs, String category) {
             this.id = id;
             this.name = name;
             this.what = what;
@@ -62,50 +59,50 @@ final class HorizonsWorkshop {
             this.license = license;
             this.url = url;
             this.needs = needs;
+            this.category = category;
         }
     }
 
     /** Catalog: mirrors the vendored set in the template's lib/ plus LÖVE
-     *  community classics. No invented versions — pins match the vendored
-     *  copies shipped in the template. */
+     *  community classics. Versions match the vendored copies. */
     private static Plugin[] catalog() {
         return new Plugin[]{
             new Plugin("g3d", "g3d", "minimal 3D models + first-person camera", "1.4", "MIT",
                 "https://github.com/groverburger/g3d",
-                "folder lib/g3d · 3D: models .obj, textures"),
+                "folder lib/g3d · 3D: models .obj, textures", "3D"),
             new Plugin("menori", "Menori", "scene-graph 3D renderer, glTF, shapes", "0.2", "MIT",
                 "https://github.com/rozenmad/Menori",
-                "folder lib/menori · 3D: glTF scenes, camera"),
+                "folder lib/menori · 3D: glTF scenes, camera", "3D"),
             new Plugin("hump", "hump", "camera, vector, gamestate, timer, signal", "0.4", "MIT",
                 "https://github.com/vrld/hump",
-                "folder lib/hump · none"),
+                "folder lib/hump · none", "UTIL"),
             new Plugin("bump", "bump.lua", "AABB collision world", "3.1", "MIT",
                 "https://github.com/kikito/bump.lua",
-                "file lib/bump.lua · none"),
+                "file lib/bump.lua · none", "2D"),
             new Plugin("sti", "STI", "Tiled map loader", "1.2.3", "MIT/X11",
                 "https://github.com/karai17/Simple-Tiled-Implementation",
-                "folder lib/sti · Tiled .tmx/.lua maps"),
+                "folder lib/sti · Tiled .tmx/.lua maps", "MAPS"),
             new Plugin("stalkerx", "STALKER-X", "camera with smooth follow + lookahead", "1.3.2", "MIT",
                 "https://github.com/Rei-Toler/Stalker-X",
-                "folder lib/stalkerx · none"),
+                "folder lib/stalkerx · none", "2D"),
             new Plugin("anim8", "anim8", "sprite-sheet animation", "2.4", "MIT",
                 "https://github.com/kikito/anim8",
-                "folder lib/anim8 · sprite sheets + quads"),
+                "folder lib/anim8 · sprite sheets + quads", "2D"),
             new Plugin("tiny-ecs", "tiny-ecs", "entity-component-system", "0.7", "MIT",
                 "https://github.com/bakpakin/tiny-ecs",
-                "folder lib/tiny-ecs · none"),
+                "folder lib/tiny-ecs · none", "UTIL"),
             new Plugin("lighter", "lighter", "2D dynamic lighting", "1.0", "MIT",
                 "https://github.com/adnzz77Z/lighter",
-                "folder lib/lighter · light sources, polygons"),
+                "folder lib/lighter · light sources, polygons", "2D"),
             new Plugin("shadows", "Shadows", "dynamic 2D shadows", "0.2", "MIT",
                 "https://github.com/pgmagde/shadows",
-                "folder lib/shadows · canvases, light shapes"),
+                "folder lib/shadows · canvases, light shapes", "2D"),
             new Plugin("json", "json.lua", "JSON encode/decode (rxi)", "1.0", "MIT",
                 "https://github.com/rxi/json.lua",
-                "file lib/json.lua · none"),
+                "file lib/json.lua · none", "UTIL"),
             new Plugin("lurker", "lurker", "hot-reload .lua on change", "0.7", "MIT",
                 "https://github.com/rxi/lurker",
-                "folder lib/lurker · none"),
+                "folder lib/lurker · none", "UTIL"),
         };
     }
 
@@ -120,6 +117,10 @@ final class HorizonsWorkshop {
         void onResult(String line);
     }
 
+    // ------------------------------------------------------------- catalog UI
+
+    private static final String[] CATEGORIES = {"ALL", "3D", "2D", "MAPS", "UTIL"};
+
     static void show(final Activity activity, final Host host) {
         if (activity.isFinishing()) return;
         final Dialog dialog = new CodeLoveNotice.HostDialog(activity);
@@ -132,21 +133,24 @@ final class HorizonsWorkshop {
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(HorizonsKit.dp(20), HorizonsKit.dp(18), HorizonsKit.dp(20), HorizonsKit.dp(10));
+        header.setPadding(HorizonsKit.dp(20), HorizonsKit.dp(18), HorizonsKit.dp(20), HorizonsKit.dp(8));
         TextView brand = text(activity, "HORIZON-LITE", 11, Workspace.SHEET_GOLD);
         brand.setTypeface(Typeface.DEFAULT_BOLD);
         brand.setLetterSpacing(0.10f);
         header.addView(brand);
-        TextView title = text(activity, "Workshop", 20, Workspace.COLOR_TEXT);
+        TextView title = text(activity, "Workshop", 22, Workspace.COLOR_TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(0, HorizonsKit.dp(8), 0, HorizonsKit.dp(2));
+        title.setPadding(0, HorizonsKit.dp(6), 0, HorizonsKit.dp(2));
         header.addView(title);
         TextView hint = text(activity,
-            "Search plugins · install into lib/ · CHECK scans files + probes source", 13, Workspace.COLOR_MUTED);
+            "LÖVE 12 plugin library · install into lib/ · CHECK verifies the real files",
+            12, Workspace.COLOR_MUTED);
         header.addView(hint);
         panel.addView(header);
 
-        // PATCH 1: search row — live filter over the catalog.
+        // Search + source filter.
+        final String[] category = {"ALL"};
+        final boolean[] bundledOnly = new boolean[]{true};
         LinearLayout searchRow = new LinearLayout(activity);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -158,23 +162,58 @@ final class HorizonsWorkshop {
         search.setHintTextColor(Workspace.COLOR_MUTED);
         search.setBackgroundColor(Workspace.SHEET_CONTROL_TOP);
         search.setPadding(HorizonsKit.dp(8), HorizonsKit.dp(6), HorizonsKit.dp(8), HorizonsKit.dp(6));
+        search.setSingleLine(true);
         searchRow.addView(search, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        // PATCH 1: source filter — Bundled (vendored in the template) vs All
-        // (catalog incl. fetch-on-install entries).
         final TextView[] sourceFilter = new TextView[1];
-        final boolean[] bundledOnly = new boolean[]{true};
         sourceFilter[0] = text(activity, "SOURCE: BUNDLED", 9, Workspace.SHEET_GOLD);
         sourceFilter[0].setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         sourceFilter[0].setPadding(HorizonsKit.dp(8), HorizonsKit.dp(4), HorizonsKit.dp(8), HorizonsKit.dp(4));
-        HorizonsKit.hudPress(sourceFilter[0]);
+        sourceFilter[0].setBackground(HorizonsKit.plate(Workspace.SHEET_CONTROL_BOTTOM, 4, true, false));
         sourceFilter[0].setOnClickListener(v -> {
             bundledOnly[0] = !bundledOnly[0];
             sourceFilter[0].setText(bundledOnly[0] ? "SOURCE: BUNDLED" : "SOURCE: ALL");
-            renderCatalog(activity, listContainer, host, queryText(search), bundledOnly[0]);
+            renderCatalog(activity, listContainer, host, queryText(search),
+                bundledOnly[0], category[0]);
         });
-        searchRow.addView(sourceFilter[0], new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams sourceLp = new LinearLayout.LayoutParams(-2, -2);
+        sourceLp.leftMargin = HorizonsKit.dp(8);
+        searchRow.addView(sourceFilter[0], sourceLp);
         panel.addView(searchRow);
+
+        // Category chips.
+        HorizontalScrollView chipScroll = new HorizontalScrollView(activity);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = new LinearLayout(activity);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(HorizonsKit.dp(12), HorizonsKit.dp(4), HorizonsKit.dp(12), HorizonsKit.dp(4));
+        final List<TextView> chipViews = new ArrayList<>();
+        for (String cat : CATEGORIES) {
+            final String name = cat;
+            TextView chip = text(activity, cat, 10, Workspace.COLOR_MUTED);
+            chip.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            chip.setPadding(HorizonsKit.dp(10), HorizonsKit.dp(5), HorizonsKit.dp(10), HorizonsKit.dp(5));
+            chip.setBackground(HorizonsKit.plate(Workspace.COLOR_FIELD, 8, true, false));
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(-2, -2);
+            chipLp.rightMargin = HorizonsKit.dp(6);
+            chips.addView(chip, chipLp);
+            chipViews.add(chip);
+            chip.setOnClickListener(v -> {
+                category[0] = name;
+                for (int i = 0; i < CATEGORIES.length; i++) {
+                    boolean on = CATEGORIES[i].equals(name);
+                    chipViews.get(i).setTextColor(on ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_MUTED);
+                    chipViews.get(i).setBackground(HorizonsKit.plate(
+                        on ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 8, true, false));
+                }
+                renderCatalog(activity, listContainer, host, queryText(search),
+                    bundledOnly[0], category[0]);
+            });
+        }
+        chipViews.get(0).setTextColor(Workspace.COLOR_ACCENT_TEXT);
+        chipViews.get(0).setBackground(HorizonsKit.plate(Workspace.COLOR_FOLDER, 8, true, false));
+        chipScroll.addView(chips, new android.view.ViewGroup.LayoutParams(-2, -2));
+        panel.addView(chipScroll);
 
         final LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -182,13 +221,14 @@ final class HorizonsWorkshop {
         listContainer = list;
 
         search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b2, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b2, int c) { }
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable s) {
-                renderCatalog(activity, listContainer, host, s.toString(), bundledOnly[0]);
+                renderCatalog(activity, listContainer, host, s.toString(),
+                    bundledOnly[0], category[0]);
             }
         });
-        renderCatalog(activity, listContainer, host, "", true);
+        renderCatalog(activity, listContainer, host, "", true, "ALL");
 
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(list, new android.view.ViewGroup.LayoutParams(-1, -2));
@@ -211,31 +251,33 @@ final class HorizonsWorkshop {
         HorizonsKit.assembleIn(panel, 0);
     }
 
-    /** The live catalog list container (search re-renders into it). */
     private static LinearLayout listContainer;
 
     private static String queryText(EditText e) {
-        return e.getText().toString().trim().toLowerCase();
+        return e.getText().toString().trim().toLowerCase(Locale.ROOT);
     }
 
-    /** PATCH 1: renders the catalog into the container, filtered by the
-     *  search text and the source toggle. */
+    /** Renders the catalog, filtered by search text, source and category. */
     private static void renderCatalog(Activity activity, LinearLayout container,
-                                      Host host, String query, boolean bundledOnly) {
+                                      Host host, String query, boolean bundledOnly,
+                                      String category) {
         if (container == null) return;
         container.removeAllViews();
         List<Plugin> matches = new ArrayList<>();
         for (Plugin p : catalog()) {
             boolean bundled = HorizonsTemplates.isBundledPlugin(activity, p.id);
             if (bundledOnly && !bundled) continue;
+            if (!"ALL".equals(category) && !category.equals(p.category)) continue;
             if (query.isEmpty()) { matches.add(p); continue; }
             String haystack = (p.id + " " + p.name + " " + p.what + " "
-                + p.needs + " " + p.license).toLowerCase();
+                + p.needs + " " + p.license + " " + p.category).toLowerCase(Locale.ROOT);
             if (haystack.contains(query)) matches.add(p);
         }
         if (matches.isEmpty()) {
-            TextView empty = text(activity, "no plugins match '" + query + "'", 12, Workspace.COLOR_MUTED);
+            TextView empty = text(activity,
+                "no plugins match '" + query + "' in " + category, 12, Workspace.COLOR_MUTED);
             empty.setTypeface(Typeface.MONOSPACE);
+            empty.setPadding(HorizonsKit.dp(4), HorizonsKit.dp(12), HorizonsKit.dp(4), HorizonsKit.dp(12));
             container.addView(empty, new LinearLayout.LayoutParams(-1, -2));
             return;
         }
@@ -246,44 +288,60 @@ final class HorizonsWorkshop {
 
     private static void addPluginRow(final Activity activity, LinearLayout list,
                                      final Host host, final Plugin p) {
+        boolean installed = host.isInstalled(p.id);
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(HorizonsKit.dp(8), HorizonsKit.dp(7), HorizonsKit.dp(8), HorizonsKit.dp(7));
-        card.setBackground(HorizonsKit.plate(Workspace.COLOR_FIELD, 6, true, false));
-        list.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        card.setPadding(HorizonsKit.dp(10), HorizonsKit.dp(8), HorizonsKit.dp(10), HorizonsKit.dp(8));
+        card.setBackground(HorizonsKit.plate(Workspace.COLOR_FIELD, 8, true, false));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.bottomMargin = HorizonsKit.dp(6);
+        list.addView(card, cardLp);
 
         LinearLayout head = new LinearLayout(activity);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = text(activity, p.name, 14, Workspace.COLOR_TEXT);
+        TextView name = text(activity, p.name, 15, Workspace.COLOR_TEXT);
         name.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
-        final TextView state = text(activity, host.isInstalled(p.id) ? "INSTALLED" : "available", 9,
-            host.isInstalled(p.id) ? Workspace.COLOR_IMAGE : Workspace.COLOR_MUTED);
+        TextView cat = text(activity, p.category, 9, Workspace.COLOR_MUTED);
+        cat.setTypeface(Typeface.MONOSPACE);
+        cat.setPadding(HorizonsKit.dp(6), dp2(activity, 1), HorizonsKit.dp(6), dp2(activity, 1));
+        cat.setBackground(HorizonsKit.plate(Workspace.COLOR_PANEL, 4, true, false));
+        LinearLayout.LayoutParams catLp = new LinearLayout.LayoutParams(-2, -2);
+        catLp.rightMargin = HorizonsKit.dp(6);
+        head.addView(cat, catLp);
+        final TextView state = text(activity, installed ? "INSTALLED" : "available", 9,
+            installed ? Workspace.COLOR_IMAGE : Workspace.COLOR_MUTED);
         state.setTypeface(Typeface.MONOSPACE);
         head.addView(state, new LinearLayout.LayoutParams(-2, -2));
         card.addView(head);
 
-        TextView meta = text(activity, "v" + p.version + " · " + p.license + " · " + p.what, 11, Workspace.COLOR_MUTED);
+        TextView meta = text(activity, "v" + p.version + " · " + p.license + " · " + p.what,
+            11, Workspace.COLOR_MUTED);
+        meta.setPadding(0, HorizonsKit.dp(2), 0, 0);
         card.addView(meta);
-        TextView id = text(activity, "require '" + (p.id.equals("bump") ? "lib.bump.bump" : "lib." + p.id) + "'", 10, Workspace.COLOR_LUA);
+        TextView id = text(activity,
+            "require '" + (p.id.equals("bump") ? "lib.bump.bump" : "lib." + p.id) + "'",
+            10, Workspace.COLOR_LUA);
         id.setTypeface(Typeface.MONOSPACE);
         card.addView(id);
-        // PATCH 1: requirements line — folder form + what the plugin needs
-        TextView req = text(activity, "needs: " + (p.needs.isEmpty() ? "none" : p.needs), 10, Workspace.COLOR_MUTED);
+        TextView req = text(activity, "needs: " + (p.needs.isEmpty() ? "none" : p.needs),
+            10, Workspace.COLOR_MUTED);
         req.setTypeface(Typeface.MONOSPACE);
         card.addView(req);
 
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, HorizonsKit.dp(6), 0, 0);
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-2, -2);
         btnLp.rightMargin = HorizonsKit.dp(6);
 
-        TextView install = text(activity, host.isInstalled(p.id) ? "UNINSTALL" : "INSTALL", 10,
-            host.isInstalled(p.id) ? Workspace.COLOR_DANGER : Workspace.SHEET_GOLD);
+        TextView install = text(activity, installed ? "UNINSTALL" : "INSTALL", 10,
+            installed ? Workspace.COLOR_DANGER : Workspace.SHEET_GOLD);
         install.setTypeface(Typeface.DEFAULT_BOLD);
-        install.setPadding(HorizonsKit.dp(10), HorizonsKit.dp(5), HorizonsKit.dp(10), HorizonsKit.dp(5));
+        install.setPadding(HorizonsKit.dp(12), HorizonsKit.dp(6), HorizonsKit.dp(12), HorizonsKit.dp(6));
+        install.setBackground(HorizonsKit.plate(Workspace.SHEET_CONTROL_BOTTOM, 6, true, false));
         HorizonsKit.hudPress(install);
         install.setOnClickListener(v -> {
             if (host.isInstalled(p.id)) {
@@ -292,45 +350,131 @@ final class HorizonsWorkshop {
                 state.setTextColor(Workspace.COLOR_MUTED);
                 install.setText("INSTALL");
                 install.setTextColor(Workspace.SHEET_GOLD);
+                host.onResult("[workshop] removed " + p.id);
             } else {
                 host.install(p.id);
                 state.setText("INSTALLED");
                 state.setTextColor(Workspace.COLOR_IMAGE);
                 install.setText("UNINSTALL");
                 install.setTextColor(Workspace.COLOR_DANGER);
-                // fresh install → the checker scans the real files
                 host.onResult("[workshop] installed " + p.id + " v" + p.version
-                    + " — require '" + (p.id.equals("bump") ? "lib.bump.bump" : "lib." + p.id)
-                    + "' · tap CHECK to scan structure, syntax + health");
+                    + " — tap CHECK for the LÖVE 12 compatibility report");
             }
         });
         actions.addView(install, btnLp);
 
-        // CHECK: deterministic scan of the installed files + online probe
         TextView check = text(activity, "CHECK", 10, Workspace.SHEET_GOLD);
         check.setTypeface(Typeface.DEFAULT_BOLD);
-        check.setPadding(HorizonsKit.dp(10), HorizonsKit.dp(5), HorizonsKit.dp(10), HorizonsKit.dp(5));
+        check.setPadding(HorizonsKit.dp(12), HorizonsKit.dp(6), HorizonsKit.dp(12), HorizonsKit.dp(6));
+        check.setBackground(HorizonsKit.plate(Workspace.SHEET_CONTROL_BOTTOM, 6, true, false));
         HorizonsKit.hudPress(check);
         check.setOnClickListener(v -> runPluginCheck(activity, host, p, state));
         actions.addView(check, btnLp);
+
+        TextView detail = text(activity, "DETAILS", 9, Workspace.COLOR_MUTED);
+        detail.setTypeface(Typeface.MONOSPACE);
+        detail.setPadding(HorizonsKit.dp(10), HorizonsKit.dp(6), HorizonsKit.dp(10), HorizonsKit.dp(6));
+        HorizonsKit.hudPress(detail);
+        detail.setOnClickListener(v -> showDetails(activity, host, p));
+        actions.addView(detail, btnLp);
         card.addView(actions);
     }
 
-    /** Runs the deterministic plugin check: no model, no key, no inference.
-     *  Everything reported is measured from the files on disk; the only
-     *  network use is a plain reachability probe of the plugin's upstream
-     *  repo (skipped silently when offline). */
+    private static int dp2(Context c, int v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    // ------------------------------------------------------------- details
+
+    /** Static card: catalog facts + requirements, no file access. */
+    private static void showDetails(Activity activity, Host host, Plugin p) {
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(HorizonsKit.smoothPanel(
+            Workspace.SHEET_PANEL_TOP, Workspace.SHEET_PANEL_BOTTOM, Workspace.SHEET_BORDER));
+        panel.setPadding(HorizonsKit.dp(20), HorizonsKit.dp(18), HorizonsKit.dp(20), HorizonsKit.dp(16));
+
+        TextView title = text(activity, p.name, 20, Workspace.COLOR_TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        panel.addView(title);
+        TextView sub = text(activity,
+            "v" + p.version + " · " + p.license + " · " + p.category, 12, Workspace.COLOR_MUTED);
+        sub.setPadding(0, dp2(activity, 2), 0, HorizonsKit.dp(10));
+        panel.addView(sub);
+
+        String[][] rows = {
+            {"what", p.what},
+            {"require", (p.id.equals("bump") ? "lib.bump.bump" : "lib." + p.id)},
+            {"needs", p.needs.isEmpty() ? "none" : p.needs},
+            {"upstream", p.url},
+            {"engine", "LÖVE 12.0 (checked by CHECK after install)"},
+        };
+        for (String[] row : rows) {
+            LinearLayout line = new LinearLayout(activity);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            TextView key = text(activity, row[0], 11, Workspace.SHEET_GOLD);
+            key.setTypeface(Typeface.MONOSPACE);
+            key.setWidth(HorizonsKit.dp(76));
+            line.addView(key, new LinearLayout.LayoutParams(HorizonsKit.dp(76), -2));
+            TextView value = text(activity, row[1], 11, Workspace.COLOR_TEXT);
+            value.setTypeface(Typeface.MONOSPACE);
+            line.addView(value, new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(-1, -2);
+            lineLp.topMargin = dp2(activity, 4);
+            panel.addView(line, lineLp);
+        }
+
+        TextView close = text(activity, activity.getString(R.string.cl_close), 13,
+            Workspace.SHEET_GOLD);
+        close.setTypeface(Typeface.DEFAULT_BOLD);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(0, HorizonsKit.dp(12), 0, 0);
+        close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(close, new LinearLayout.LayoutParams(-1, -2));
+
+        dialog.setContentView(new ScrollView(activity) {{
+            addView(panel, new android.view.ViewGroup.LayoutParams(-1, -2));
+        }});
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        HorizonsKit.assembleIn(panel, 0);
+    }
+
+    // ------------------------------------------------------------- check
+
+    /** One finding: severity good|warn|bad, message. */
+    private static String[] finding(String sev, String msg) {
+        return new String[]{sev, msg};
+    }
+
+    /** Structured report rendered in the sheet. */
+    private static final class Report {
+        final List<String[]> sections = new ArrayList<>(); // {title, body}
+        String verdict = "UNKNOWN";
+        int bad, warn, good;
+    }
+
     static void runPluginCheck(final Activity activity, final Host host, final Plugin p,
                                final TextView state) {
         state.setText("CHECKING…");
         state.setTextColor(Workspace.COLOR_MUTED);
         new Thread(() -> {
             try {
-                final List<String> report = checkPlugin(activity, host, p);
+                final Report report = checkPlugin(activity, host, p);
                 activity.runOnUiThread(() -> {
-                    state.setText("CHECKED ✓");
-                    state.setTextColor(Workspace.COLOR_IMAGE);
-                    for (String line : report) host.onResult("[plugin " + p.id + "] " + line);
+                    state.setText(report.bad > 0 ? "CHECK ✗" : report.warn > 0 ? "CHECK ⚠" : "CHECK ✓");
+                    state.setTextColor(report.bad > 0 ? Workspace.COLOR_DANGER
+                        : report.warn > 0 ? Workspace.SHEET_GOLD : Workspace.COLOR_IMAGE);
+                    // Short console summary; the sheet carries the detail.
+                    host.onResult("[plugin " + p.id + "] " + report.verdict
+                        + " · " + report.bad + " bad · " + report.warn + " warn · "
+                        + report.good + " ok");
+                    for (String[] section : report.sections) {
+                        host.onResult("[plugin " + p.id + "] " + section[0] + ": "
+                            + firstLine(section[1]));
+                    }
+                    showReport(activity, host, p, report);
                 });
             } catch (final Exception e) {
                 activity.runOnUiThread(() -> {
@@ -343,133 +487,158 @@ final class HorizonsWorkshop {
         }, "plugin-check").start();
     }
 
-    // ------------------------------------------------------------ deterministic check
+    private static String firstLine(String body) {
+        int newline = body.indexOf('\n');
+        String line = newline < 0 ? body : body.substring(0, newline);
+        return line.replaceFirst("^[✓⚠✗] ", "");
+    }
 
-    /** One finding: {severity good|warn|bad, message}. */
-    private static String[] finding(String sev, String msg) { return new String[]{sev, msg}; }
-
-    /** The deterministic engine. Order of report lines is fixed so users
-     *  can diff two runs of the same plugin. */
-    private static List<String> checkPlugin(Activity activity, Host host, Plugin p) {
-        List<String[]> findings = new ArrayList<>();
-        List<String> report = new ArrayList<>();
+    /** The deterministic engine. Everything is measured from disk. */
+    private static Report checkPlugin(Activity activity, Host host, Plugin p) {
+        Report report = new Report();
         boolean installed = host.isInstalled(p.id);
         List<String> files = host.pluginFiles(p.id);
 
-        // --- 1. install state + structure
         if (!installed || files.isEmpty()) {
-            report.add("STATE: not installed — no files under lib/" + p.id
-                + " to check. Install it first; CHECK needs real files.");
-            report.add("COMPATIBILITY: unknown (no files)");
-            report.add("HEALTH: n/a");
+            report.verdict = "NOT INSTALLED";
+            report.sections.add(new String[]{"STATE",
+                "✗ not installed — no files under lib/" + p.id
+                    + ". Install it first; CHECK needs real files."});
+            report.bad++;
+            report.sections.add(new String[]{"LÖVE 12", "— no files to check"});
             return report;
         }
-        report.add("STATE: installed · " + files.size() + " file(s) under lib/" + p.id);
 
-        // expected entry file: folder plugin → <id>/init.lua; single-file → <id>.lua
+        // ---- 1. structure + entry point
+        StringBuilder structure = new StringBuilder();
+        structure.append("✓ installed · ").append(files.size()).append(" file(s) under lib/")
+            .append(p.id).append('\n');
         String expectEntry = null;
         for (String f : files) {
-            if (f.endsWith("/init.lua") || f.endsWith(".lua") && !f.contains("/")) {
-                if (f.equals("lib/" + p.id + "/init.lua") || f.equals("lib/" + p.id + ".lua")) {
-                    expectEntry = f;
-                    break;
-                }
+            if (f.equals("lib/" + p.id + "/init.lua") || f.equals("lib/" + p.id + ".lua")) {
+                expectEntry = f;
+                break;
             }
         }
         if (expectEntry == null) {
-            findings.add(finding("bad", "no entry point found — expected lib/"
-                + p.id + "/init.lua (folder) or lib/" + p.id + ".lua (single file); "
-                + "require() would fail to resolve"));
+            structure.append("✗ no entry point — expected lib/").append(p.id)
+                .append("/init.lua or lib/").append(p.id).append(".lua; require() will fail\n");
+            report.bad++;
         } else {
-            findings.add(finding("good", "entry point " + expectEntry + " resolves via "
-                + "package.path require 'lib." + p.id + "'"));
+            structure.append("✓ entry point ").append(expectEntry)
+                .append(" resolves via require 'lib.").append(p.id).append("'\n");
+            report.good++;
         }
+        long totalBytes = 0;
+        int zeroBytes = 0;
+        for (String rel : files) {
+            String content = host.readPluginFile(rel);
+            if (content == null) continue;
+            totalBytes += content.length();
+            if (content.isEmpty() && (rel.endsWith(".lua") || rel.endsWith(".json"))) {
+                structure.append("✗ ").append(rel).append(" is empty (0 bytes)\n");
+                zeroBytes++;
+                report.bad++;
+            }
+        }
+        structure.append("✓ inventory ").append(files.size()).append(" file(s), ")
+            .append(totalBytes / 1024).append(" KB of Lua\n");
+        report.good++;
+        report.sections.add(new String[]{"STRUCTURE", structure.toString().trim()});
 
-        // --- 2. Lua syntax health across every file (the same deterministic
-        //        scanner the Diagnostics tool runs — token-level block
-        //        balance + false-positive-safe patterns; no model involved)
+        // ---- 2. Lua syntax health
         int scanned = 0, errors = 0, warns = 0;
+        StringBuilder syntax = new StringBuilder();
         for (String rel : files) {
             if (!rel.endsWith(".lua")) continue;
             String content = host.readPluginFile(rel);
             if (content == null) {
-                findings.add(finding("warn", rel + " unreadable — check skipped for this file"));
+                syntax.append("⚠ ").append(rel).append(" unreadable — skipped\n");
+                warns++;
                 continue;
             }
             scanned++;
             for (String[] problem : HorizonsDiagnostics.scanFile(rel, content)) {
                 if ("ERROR".equals(problem[0])) {
                     errors++;
-                    findings.add(finding("bad", rel + " — " + problem[1]));
+                    syntax.append("✗ ").append(rel).append(" — ").append(problem[1]).append('\n');
                 } else if ("WARN".equals(problem[0])) {
                     warns++;
-                    findings.add(finding("warn", rel + " — " + problem[1]));
+                    syntax.append("⚠ ").append(rel).append(" — ").append(problem[1]).append('\n');
                 }
             }
         }
         if (scanned > 0 && errors == 0 && warns == 0) {
-            findings.add(finding("good", "Lua scan clean in " + scanned
-                + " file(s) — block balance + patterns (same engine as Diagnostics)"));
+            syntax.append("✓ Lua scan clean in ").append(scanned).append(" file(s)\n");
         }
+        report.good += errors == 0 ? 1 : 0;
+        report.bad += errors;
+        report.warn += warns;
+        report.sections.add(new String[]{"SYNTAX", syntax.toString().trim()});
 
-        // --- 3. LÖVE API usage scan — flag calls the 12.0 runtime renamed/removed
+        // ---- 3. LÖVE 12 API compatibility
+        StringBuilder api = new StringBuilder();
+        java.util.Set<String> knownApis = HorizonsDiagnostics.knownLoveApis();
+        int unknownCalls = 0, watched = 0, apiCalls = 0;
         for (String rel : files) {
             if (!rel.endsWith(".lua")) continue;
             String content = host.readPluginFile(rel);
             if (content == null) continue;
-            for (String[] pair : LÖVE_API_WATCH) {
+            apiCalls += countLoveCalls(content);
+            for (String[] pair : LOVE12_WATCH) {
                 if (content.contains(pair[0])) {
-                    findings.add(finding("warn", rel + " uses " + pair[0]
-                        + " — " + pair[1] + " under LÖVE 12"));
+                    watched++;
+                    api.append("⚠ ").append(rel).append(" uses ").append(pair[0])
+                        .append(" — ").append(pair[1]).append('\n');
                 }
             }
-        }
-
-        // --- 4. health: file sizes + zero-byte check
-        for (String rel : files) {
-            String content = host.readPluginFile(rel);
-            if (content != null && content.isEmpty()
-                    && (rel.endsWith(".lua") || rel.endsWith(".json"))) {
-                findings.add(finding("bad", rel + " is empty (0 bytes)"));
+            for (String[] problem : HorizonsDiagnostics.scanUnknownApis(rel, content, knownApis)) {
+                unknownCalls++;
+                api.append(problem[0].equals("ERROR") ? "✗ " : "⚠ ").append(rel)
+                    .append(" — ").append(problem[1]);
+                if (problem[2] != null) api.append(" — ").append(problem[2]);
+                api.append('\n');
             }
         }
+        if (unknownCalls == 0 && watched == 0) {
+            api.append("✓ ").append(apiCalls).append(" love.* call(s) checked — all exist in LÖVE 12.0\n");
+            report.good++;
+        } else {
+            api.insert(0, apiCalls + " love.* call(s) checked\n");
+            report.bad += unknownCalls;
+            report.warn += watched;
+        }
+        report.sections.add(new String[]{"LÖVE 12 API", api.toString().trim()});
 
-        // --- 4b. v1.2.0 feasibility: unknown love.* calls against the real
-        //        engine catalog (same scanner as Diagnostics — a plugin that
-        //        calls love.graphics.rektangle() breaks the moment it runs).
-        java.util.Set<String> knownApis = HorizonsDiagnostics.knownLoveApis();
+        // ---- 4. require() dependency graph
+        StringBuilder deps = new StringBuilder();
+        List<String> unresolved = new ArrayList<>();
+        int requireCount = 0;
         for (String rel : files) {
             if (!rel.endsWith(".lua")) continue;
             String content = host.readPluginFile(rel);
             if (content == null) continue;
-            for (String[] problem : HorizonsDiagnostics.scanUnknownApis(rel, content, knownApis)) {
-                // {ERROR|WARN, msg, hint} → workshop {bad|warn, msg + hint}
-                findings.add(finding(problem[0].equals("ERROR") ? "bad" : "warn",
-                    problem[1] + (problem[2] != null ? " — " + problem[2] : "")));
+            for (String name : extractRequires(content)) {
+                requireCount++;
+                if (!resolvesInProject(host, name)) unresolved.add(name + " (from " + rel + ")");
             }
         }
-
-        // --- 4c. v1.2.0 interference: duplicate love.X definitions WITHIN the
-        //        plugin (across its own files) — the same "one blocks another"
-        //        check the project diagnostics runs, scoped to the plugin.
-        java.util.Map<String, String> pluginSources = new java.util.LinkedHashMap<>();
-        for (String rel : files) {
-            if (!rel.endsWith(".lua")) continue;
-            String content = host.readPluginFile(rel);
-            if (content != null) pluginSources.put(rel, content);
+        if (requireCount == 0) {
+            deps.append("✓ no require() dependencies — self-contained\n");
+            report.good++;
+        } else if (unresolved.isEmpty()) {
+            deps.append("✓ ").append(requireCount)
+                .append(" require() target(s) all resolve in the project\n");
+            report.good++;
+        } else {
+            for (String u : unresolved) {
+                deps.append("✗ require '").append(u).append("' does not resolve — install it or fix the path\n");
+                report.bad++;
+            }
         }
-        for (String[] problem : HorizonsDiagnostics.scanProject(
-                new ArrayList<>(pluginSources.keySet()), pluginSources)) {
-            findings.add(finding("warn", problem[1]
-                + (problem[2] != null ? " — " + problem[2] : "")));
-        }
+        report.sections.add(new String[]{"DEPENDENCIES", deps.toString().trim()});
 
-        // --- 5. version / ID line
-        report.add("VERSION: " + p.id + " v" + p.version + " · " + p.license
-            + " · upstream " + p.url);
-
-        // --- 6. ONLINE source probe (plain HTTP reachability, not inference):
-        // reachable / redirected / unreachable-offline. Never fails the check.
+        // ---- 5. upstream source probe
         String probe;
         try {
             java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
@@ -481,48 +650,172 @@ final class HorizonsWorkshop {
             int code = conn.getResponseCode();
             conn.disconnect();
             if (code >= 200 && code < 400) {
-                probe = "source reachable (HTTP " + code + ")";
-                findings.add(finding("good", "upstream source reachable (HTTP " + code + ")"));
+                probe = "✓ upstream reachable (HTTP " + code + ")";
+                report.good++;
             } else {
-                probe = "source answered HTTP " + code + " — repo moved or removed";
-                findings.add(finding("warn", "upstream answered HTTP " + code
-                    + " — the repo may be gone; installed copy is still usable"));
+                probe = "⚠ upstream answered HTTP " + code + " — repo may have moved";
+                report.warn++;
             }
         } catch (Exception net) {
-            probe = "offline — source probe skipped (no network)";
+            probe = "— offline — source probe skipped";
         }
-        report.add("SOURCE: " + probe);
+        report.sections.add(new String[]{"SOURCE", probe + "\n" + p.url});
 
-        // --- 7. compat verdict from findings only
-        boolean anyBad = false, anyWarn = false;
-        for (String[] f : findings) {
-            if (f[0].equals("bad")) anyBad = true;
-            if (f[0].equals("warn")) anyWarn = true;
-        }
-        report.add("COMPATIBILITY: " + (anyBad ? "incompatible — fix the bad items below"
-            : anyWarn ? "compatible with warnings" : "compatible — no issues found"));
-        report.add("HEALTH: " + (anyBad ? "broken" : anyWarn ? "warn" : "good"));
-        if (installed) {
-            report.add("RECOMMENDED: " + (anyBad ? "no — fix errors first"
-                : "yes — loads through require 'lib." + p.id + "'"));
-        }
-        for (String[] f : findings) {
-            report.add((f[0].equals("good") ? "  ✓ " : f[0].equals("warn") ? "  ⚠ " : "  ✗ ")
-                + f[1]);
+        // ---- 6. verdict
+        if (report.bad > 0) {
+            report.verdict = "INCOMPATIBLE — fix the ✗ items";
+        } else if (report.warn > 0) {
+            report.verdict = "COMPATIBLE WITH WARNINGS";
+        } else {
+            report.verdict = "COMPATIBLE WITH LÖVE 12";
         }
         return report;
     }
 
-    /** LÖVE 12 API watchlist: {needle, note}. Kept honest — only real
-     *  renames/removals, each verifiable in the vendored runtime headers. */
-    private static final String[][] LÖVE_API_WATCH = {
-        {"love.graphics.newScreenshot", "returns a Image in 12.0 (was ImageData)"},
-        {"love.window.setTitle", "moved to love.window.setTitle (check arg)"},
+    /** LÖVE 12 watchlist: {needle, note}. Real renames/removals only. */
+    private static final String[][] LOVE12_WATCH = {
+        {"love.graphics.setStencilTest", "replaced by love.graphics.setStencilMode / setStencilState in 12.0"},
+        {"love.graphics.stencil", "replaced by love.graphics.setStencilMode / setStencilState in 12.0"},
+        {"love.graphics.getStencilTest", "replaced by love.graphics.getStencilMode / getStencilState in 12.0"},
+        {"love.math.noise", "replaced by love.math.perlinNoise or love.math.simplexNoise in 12.0"},
+        {"love.graphics.newScreenshot", "returns an Image in 12.0 (was ImageData)"},
         {"Shader:sendColor", "accepts tables of floats in 12.0"},
-        {"love.filesystem.mount", "check full-path arg (12.0 change)"},
-        {"love.event.quit", "restart arg variant changed in 12.0"},
+        {"love.window.setTitle", "check the argument list (12.0 change)"},
+        {"love.filesystem.mount", "check the full-path argument (12.0 change)"},
+        {"love.event.quit", "restart argument variant changed in 12.0"},
         {"setMass", "density/mass setters renamed across physics in 12.0"},
     };
+
+    /** Counts `love.<module>.<function>` occurrences in a source. */
+    private static int countLoveCalls(String content) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("\\blove\\.[a-zA-Z_][a-zA-Z0-9_]*\\.[a-zA-Z_][a-zA-Z0-9_]*")
+            .matcher(content);
+        int n = 0;
+        while (m.find()) n++;
+        return n;
+    }
+
+    /** Extracts require("name") / require 'name' targets from a source. */
+    private static List<String> extractRequires(String content) {
+        List<String> out = new ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("require\\s*\\(\\s*[\"']([^\"']+)[\"']\\s*\\)")
+            .matcher(content);
+        while (m.find()) out.add(m.group(1));
+        return out;
+    }
+
+    /** True when a require name resolves in the project (lib/ tree or a
+     *  LÖVE built-in module). */
+    private static boolean resolvesInProject(Host host, String name) {
+        String path = name.replace('.', '/');
+        String[] candidates = {
+            "lib/" + path + ".lua",
+            "lib/" + path + "/init.lua",
+            path + ".lua",
+            path + "/init.lua",
+        };
+        for (String candidate : candidates) {
+            if (host.readPluginFile(candidate) != null) return true;
+        }
+        String head = name.contains(".") ? name.substring(0, name.indexOf('.')) : name;
+        return "love".equals(head) || "string".equals(head) || "table".equals(head)
+            || "math".equals(head) || "os".equals(head) || "io".equals(head)
+            || "coroutine".equals(head) || "utf8".equals(head) || "debug".equals(head);
+    }
+
+    // ------------------------------------------------------------- report UI
+
+    private static void showReport(Activity activity, Host host, Plugin p, Report report) {
+        final Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(HorizonsKit.smoothPanel(
+            Workspace.SHEET_PANEL_TOP, Workspace.SHEET_PANEL_BOTTOM, Workspace.SHEET_BORDER));
+        panel.setPadding(HorizonsKit.dp(20), HorizonsKit.dp(18), HorizonsKit.dp(20), HorizonsKit.dp(14));
+
+        TextView brand = text(activity, "PLUGIN CHECK", 10, Workspace.SHEET_GOLD);
+        brand.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        brand.setLetterSpacing(0.12f);
+        panel.addView(brand);
+        TextView title = text(activity, p.name + " · " + p.version, 20, Workspace.COLOR_TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(0, HorizonsKit.dp(4), 0, HorizonsKit.dp(2));
+        panel.addView(title);
+
+        int verdictColor = report.bad > 0 ? Workspace.COLOR_DANGER
+            : report.warn > 0 ? Workspace.SHEET_GOLD : Workspace.COLOR_IMAGE;
+        TextView verdict = text(activity, report.verdict, 12, verdictColor);
+        verdict.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        verdict.setPadding(0, 0, 0, HorizonsKit.dp(8));
+        panel.addView(verdict);
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        for (String[] section : report.sections) {
+            TextView heading = text(activity, section[0], 10, Workspace.SHEET_GOLD);
+            heading.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            heading.setPadding(0, HorizonsKit.dp(10), 0, HorizonsKit.dp(2));
+            content.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+            TextView body = text(activity, section[1], 11, Workspace.COLOR_TEXT);
+            body.setTypeface(Typeface.MONOSPACE);
+            body.setTextIsSelectable(true);
+            content.addView(body, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(content, new android.view.ViewGroup.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+        actions.setPadding(0, HorizonsKit.dp(10), 0, 0);
+
+        TextView copy = text(activity, "COPY", 11, Workspace.COLOR_MUTED);
+        copy.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        copy.setPadding(HorizonsKit.dp(12), HorizonsKit.dp(8), HorizonsKit.dp(12), HorizonsKit.dp(8));
+        copy.setBackground(HorizonsKit.plate(Workspace.COLOR_FIELD, 6, true, false));
+        HorizonsKit.hudPress(copy);
+        copy.setOnClickListener(v -> {
+            StringBuilder sb = new StringBuilder();
+            sb.append("Horizon-Lite plugin check — ").append(p.name)
+                .append(" v").append(p.version).append('\n');
+            sb.append("verdict: ").append(report.verdict).append("\n\n");
+            for (String[] section : report.sections) {
+                sb.append(section[0]).append(":\n").append(section[1]).append("\n\n");
+            }
+            ClipboardManager clipboard = (ClipboardManager)
+                activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("plugin check", sb.toString()));
+                host.onResult("[plugin " + p.id + "] report copied to clipboard");
+            }
+        });
+        actions.addView(copy, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView close = text(activity, activity.getString(R.string.cl_close), 13,
+            Workspace.SHEET_GOLD);
+        close.setTypeface(Typeface.DEFAULT_BOLD);
+        close.setPadding(HorizonsKit.dp(16), HorizonsKit.dp(8), HorizonsKit.dp(4), HorizonsKit.dp(8));
+        HorizonsKit.hudPress(close);
+        close.setOnClickListener(v -> dialog.dismiss());
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-2, -2);
+        closeLp.leftMargin = HorizonsKit.dp(10);
+        actions.addView(close, closeLp);
+        panel.addView(actions);
+
+        dialog.setContentView(panel);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            int width = activity.getResources().getDisplayMetrics().widthPixels
+                - HorizonsKit.dp(24);
+            dialog.getWindow().setLayout(Math.min(HorizonsKit.dp(520), width),
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
 
     private static TextView text(Activity a, String s, int size, int color) {
         TextView v = new TextView(a);
