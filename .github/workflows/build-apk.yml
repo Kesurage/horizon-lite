@@ -128,6 +128,9 @@ jobs:
         APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
         "$APKSIGNER" verify --print-certs "$APK" | head -5
     - name: Upload APK artifact
+      # Convenience artifact only: a storage-quota rejection must never block
+      # the signed release, which is the actual deliverable.
+      continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: horizons-lite-apk
