@@ -567,4 +567,16 @@
         <item quantity="one">%1$d propiedad</item>
         <item quantity="other">%1$d propiedades</item>
     </plurals>
+
+    <string name="cl_node_zoom_in">Acercar</string>
+    <string name="cl_node_zoom_out">Alejar</string>
+    <string name="cl_node_help_title">Cómo funcionan los nodos</string>
+    <string name="cl_node_help_add">Toca + para abrir el catálogo y añadir un nodo al lienzo.</string>
+    <string name="cl_node_help_connect">Arrastra desde un puerto de la derecha de un nodo hasta una entrada de otro nodo para conectarlos.</string>
+    <string name="cl_node_help_drop">Suelta un cable en un espacio vacío para crear ahí un nodo ya conectado.</string>
+    <string name="cl_node_help_edit">Toca un nodo para seleccionarlo y tócalo de nuevo para editar sus valores.</string>
+    <string name="cl_node_help_zoom">Pellizca para hacer zoom, arrastra el fondo para moverte, o usa los botones + y \u2212.</string>
+    <string name="cl_node_help_toolbar">La barra edits el nodo seleccionado: parámetros, duplicar, desconectar y borrar.</string>
+    <string name="cl_node_help_save">SAVE guarda el diagrama y el Lua generado en el proyecto.</string>
+    <string name="cl_node_help_close">CERRAR</string>
 </resources>

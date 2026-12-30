@@ -363,6 +363,7 @@ final class ForgeWindow {
 
     private void refreshProperties() {
         properties.removeAllViews();
+        appendSceneSettings();
         properties.addView(label("PROPERTIES", 10, Workspace.COLOR_MUTED,
             Typeface.create(Typeface.DEFAULT, Typeface.BOLD)),
             new LinearLayout.LayoutParams(-2, -2));
@@ -478,6 +479,33 @@ final class ForgeWindow {
         extraLp.topMargin = dp(6);
         properties.addView(extra, extraLp);
 
+        // gameplay flags (LoveForge-style)
+        LinearLayout flags = new LinearLayout(activity);
+        flags.setOrientation(LinearLayout.HORIZONTAL);
+        flags.addView(flagButton("SOLID", entity.solid, value -> entity.solid = value),
+            new LinearLayout.LayoutParams(0, -2, 1f));
+        flags.addView(flagButton("VISIBLE", entity.visible, value -> {
+            entity.visible = value;
+            if (canvas != null) canvas.invalidate();
+        }), new LinearLayout.LayoutParams(0, -2, 1f));
+        flags.addView(flagButton("LOCKED", entity.locked, value -> entity.locked = value),
+            new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams flagsLp = new LinearLayout.LayoutParams(-1, -2);
+        flagsLp.topMargin = dp(6);
+        properties.addView(flags, flagsLp);
+
+        properties.addView(label("TAG", 9, Workspace.COLOR_MUTED, Typeface.create(Typeface.DEFAULT, Typeface.BOLD)),
+            new LinearLayout.LayoutParams(-2, -2));
+        EditText tagInput = input(entity.tag, false);
+        tagInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                entity.tag = s.toString().trim();
+            }
+        });
+        properties.addView(tagInput, new LinearLayout.LayoutParams(-1, -2));
+
         properties.addView(label("IMAGE (project path, e.g. assets/hero.png)", 9,
             Workspace.COLOR_MUTED, Typeface.create(Typeface.DEFAULT, Typeface.BOLD)), new LinearLayout.LayoutParams(-2, -2));
         imageInput = input(entity.image, false);
@@ -494,6 +522,29 @@ final class ForgeWindow {
         });
         properties.addView(imageInput, new LinearLayout.LayoutParams(-1, -2));
 
+        if (ForgeScene.TYPE_IMAGE.equals(entity.type)) {
+            properties.addView(label("ANIMATION (spritesheet)", 9,
+                Workspace.COLOR_MUTED, Typeface.create(Typeface.DEFAULT, Typeface.BOLD)),
+                new LinearLayout.LayoutParams(-2, -2));
+            LinearLayout animation = new LinearLayout(activity);
+            animation.setOrientation(LinearLayout.HORIZONTAL);
+            animation.addView(numberCell("FRAMES", entity.frames, value -> {
+                entity.frames = Math.max(1, value);
+                if (entity.frames > 1) {
+                    if (entity.frameWidth <= 0) entity.frameWidth = (int) entity.w;
+                    if (entity.frameHeight <= 0) entity.frameHeight = (int) entity.h;
+                }
+            }), new LinearLayout.LayoutParams(0, -2, 1f));
+            animation.addView(numberCell("FPS", entity.fps, value ->
+                entity.fps = Math.max(1, value)), new LinearLayout.LayoutParams(0, -2, 1f));
+            animation.addView(numberCell("LOOP", entity.loop ? 1 : 0, value -> {
+                entity.loop = value != 0;
+            }), new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams animationLp = new LinearLayout.LayoutParams(-1, -2);
+            animationLp.topMargin = dp(4);
+            properties.addView(animation, animationLp);
+        }
+
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.addView(action("DUPLICATE", v -> duplicateSelected()),
@@ -506,6 +557,91 @@ final class ForgeWindow {
 
         status = label("", 9, Workspace.COLOR_MUTED, Typeface.MONOSPACE);
         properties.addView(status, new LinearLayout.LayoutParams(-2, -2));
+    }
+
+    /** Scene-level controls: background, darkness, grid snap. */
+    private void appendSceneSettings() {
+        ForgeScene scene = this.scene;
+        if (scene == null) return;
+        properties.addView(label("SCENE", 10, Workspace.COLOR_MUTED,
+            Typeface.create(Typeface.DEFAULT, Typeface.BOLD)),
+            new LinearLayout.LayoutParams(-2, -2));
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView background = action("BG", v -> {
+            String[] choices = {"", "0B0E14", "101418", "1B1E2A", "F3F5F9", "2B3A42", "3B2B42"};
+            int at = 0;
+            for (int i = 0; i < choices.length; i++) {
+                if (choices[i].equals(scene.background)) at = i;
+            }
+            scene.background = choices[(at + 1) % choices.length];
+            refreshProperties();
+            if (canvas != null) canvas.invalidate();
+        });
+        background.setText(scene.background.isEmpty() ? "BG default"
+            : "BG " + scene.background);
+        row.addView(background, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView darkness = action("DARK " + String.format(Locale.US, "%.2f", scene.darkness),
+            v -> {
+                scene.darkness = scene.darkness >= 0.8f ? 0f : scene.darkness + 0.2f;
+                refreshProperties();
+                if (canvas != null) canvas.invalidate();
+            });
+        row.addView(darkness, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView snap = action("SNAP " + (scene.snap <= 0 ? "off" : Integer.toString(scene.snap)),
+            v -> {
+                int[] steps = {16, 8, 32, 0};
+                int at = 0;
+                for (int i = 0; i < steps.length; i++) {
+                    if (steps[i] == scene.snap) at = i;
+                }
+                scene.snap = steps[(at + 1) % steps.length];
+                refreshProperties();
+            });
+        row.addView(snap, new LinearLayout.LayoutParams(-2, -2));
+
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+        rowLp.topMargin = dp(4);
+        properties.addView(row, rowLp);
+    }
+
+    private TextView flagButton(String label, boolean value,
+                                java.util.function.Consumer<Boolean> toggle) {
+        TextView button = action(label, v -> {
+            toggle.accept(!value);
+            refreshProperties();
+            if (canvas != null) canvas.invalidate();
+        });
+        button.setBackground(round(value
+            ? Workspace.actionBackground(Workspace.COLOR_FOLDER) : Workspace.COLOR_FIELD));
+        button.setTextColor(value
+            ? Workspace.actionText(Workspace.COLOR_FOLDER) : Workspace.COLOR_MUTED);
+        return button;
+    }
+
+    private LinearLayout numberCell(String label, int value,
+                                    java.util.function.IntConsumer change) {
+        LinearLayout cell = new LinearLayout(activity);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.addView(label(label, 9, Workspace.COLOR_MUTED, Typeface.create(Typeface.DEFAULT, Typeface.BOLD)),
+            new LinearLayout.LayoutParams(-2, -2));
+        EditText field = input(Integer.toString(value), true);
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                try {
+                    change.accept(Integer.parseInt(s.toString().trim()));
+                } catch (NumberFormatException ignored) { }
+            }
+        });
+        cell.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        return cell;
     }
 
     private TextView typeButton(String label, ForgeScene.Entity entity, String type) {

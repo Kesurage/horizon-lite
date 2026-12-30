@@ -29,7 +29,7 @@ final class NodeEditorView extends FrameLayout {
     private final NodeEditorSession session;
     private final NodeEditorCatalog catalog;
     private final NodeParameterDialogs parameterDialogs;
-    private final TextView hint, zoomReset;
+    private final TextView hint, zoomReset, zoomIn, zoomOut;
     interface SaveGraph { void save(NodeGraph graph, String previousMetadata); }
     private final Runnable dirtyChanged;
     private final SaveGraph saveAction;
@@ -114,7 +114,10 @@ final class NodeEditorView extends FrameLayout {
         parameters.setOnClickListener(v -> showParameters());
         duplicate.setOnClickListener(v -> duplicateSelected());
         organize.setOnClickListener(v -> showOrganization());
-        help.setOnClickListener(v -> { if (grid.selected != null) catalog.showNodeHelp(grid.selected); });
+        help.setOnClickListener(v -> {
+            if (grid.selected != null) catalog.showNodeHelp(grid.selected);
+            else showHelp();
+        });
         preview.setOnClickListener(v -> showPreview());
         save.setOnClickListener(v -> saveGraph());
 
@@ -130,6 +133,21 @@ final class NodeEditorView extends FrameLayout {
         LayoutParams zoom = new LayoutParams(ui.dp(58), ui.dp(36), Gravity.BOTTOM | Gravity.END);
         zoom.setMargins(0, 0, ui.dp(5), ui.dp(5));
         addView(zoomReset, zoom);
+
+        // zoom in / out, stacked above the reset control
+        zoomIn = ui.control();
+        zoomIn.setText("+");
+        zoomIn.setOnClickListener(v -> grid.zoomBy(1.25f));
+        LayoutParams inLp = new LayoutParams(ui.dp(58), ui.dp(36), Gravity.BOTTOM | Gravity.END);
+        inLp.setMargins(0, 0, ui.dp(5), ui.dp(46));
+        addView(zoomIn, inLp);
+
+        zoomOut = ui.control();
+        zoomOut.setText("\u2212");
+        zoomOut.setOnClickListener(v -> grid.zoomBy(0.8f));
+        LayoutParams outLp = new LayoutParams(ui.dp(58), ui.dp(36), Gravity.BOTTOM | Gravity.END);
+        outLp.setMargins(0, 0, ui.dp(5), ui.dp(87));
+        addView(zoomOut, outLp);
         applyLanguage();
         applyAppearance();
         updateZoom();
@@ -167,6 +185,66 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
+    /** Plain-language "how nodes work" sheet (help button on empty canvas). */
+    private void showHelp() {
+        android.app.Dialog dialog = new android.app.Dialog(activity);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        android.graphics.drawable.GradientDrawable background =
+            new android.graphics.drawable.GradientDrawable();
+        background.setColor(Workspace.COLOR_PANEL);
+        background.setCornerRadius(ui.dp(14));
+        background.setStroke(ui.dp(1), Workspace.COLOR_BORDER);
+        panel.setBackground(background);
+
+        TextView title = new TextView(activity);
+        title.setText(activity.getString(R.string.cl_node_help_title));
+        title.setTextColor(Workspace.COLOR_TEXT);
+        title.setTextSize(15);
+        title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        panel.addView(title, new LinearLayout.LayoutParams(-2, -2));
+
+        int[] lines = {
+            R.string.cl_node_help_add,
+            R.string.cl_node_help_connect,
+            R.string.cl_node_help_drop,
+            R.string.cl_node_help_edit,
+            R.string.cl_node_help_zoom,
+            R.string.cl_node_help_toolbar,
+            R.string.cl_node_help_save,
+        };
+        for (int line : lines) {
+            TextView text = new TextView(activity);
+            text.setText(activity.getString(line));
+            text.setTextColor(Workspace.COLOR_MUTED);
+            text.setTextSize(12);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = ui.dp(8);
+            panel.addView(text, lp);
+        }
+
+        TextView close = new TextView(activity);
+        close.setText(activity.getString(R.string.cl_node_help_close));
+        close.setTextColor(Workspace.SHEET_GOLD);
+        close.setTextSize(11);
+        close.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        close.setGravity(android.view.Gravity.CENTER);
+        close.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        close.setOnClickListener(v -> dialog.dismiss());
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-1, -2);
+        closeLp.topMargin = ui.dp(12);
+        panel.addView(close, closeLp);
+
+        dialog.setContentView(panel);
+        dialog.show();
+    }
+
     void setLandscapeAvailable(boolean available) {
         if (landscapeAvailable == available) return;
         if (!available) closeTransientEditors();
@@ -185,6 +263,8 @@ final class NodeEditorView extends FrameLayout {
         ui.labelControl(preview, R.string.cl_node_preview);
         ui.labelControl(save, R.string.cl_node_save);
         zoomReset.setContentDescription(activity.getString(R.string.cl_node_reset_zoom));
+        zoomIn.setContentDescription(activity.getString(R.string.cl_node_zoom_in));
+        zoomOut.setContentDescription(activity.getString(R.string.cl_node_zoom_out));
         grid.setContentDescription(activity.getString(R.string.cl_node_canvas));
         refreshContent();
     }
@@ -194,6 +274,8 @@ final class NodeEditorView extends FrameLayout {
         grid.setVisibility(active ? VISIBLE : GONE);
         toolbarScroll.setVisibility(active ? VISIBLE : GONE);
         zoomReset.setVisibility(active ? VISIBLE : GONE);
+        zoomIn.setVisibility(active ? VISIBLE : GONE);
+        zoomOut.setVisibility(active ? VISIBLE : GONE);
         hint.setVisibility(!active || (session.graph().nodes().isEmpty() && session.graph().annotations().isEmpty()) ? VISIBLE : GONE);
         hint.setText(!landscapeAvailable ? R.string.cl_node_landscape_required
                 : session.loadFailed() ? R.string.cl_node_load_failed
@@ -700,7 +782,7 @@ final class NodeEditorView extends FrameLayout {
         previewIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         saveStatus.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
         updateSaveState();
-        for (View control : new View[]{add, delete, unlink, parameters, duplicate, help, organize, preview, save, zoomReset})
+        for (View control : new View[]{add, delete, unlink, parameters, duplicate, help, organize, preview, save, zoomReset, zoomIn, zoomOut})
             control.setBackground(ui.surface(Workspace.COLOR_FIELD, 9));
         zoomReset.setTextColor(Workspace.COLOR_TEXT);
         grid.setBackground(ui.surface(Workspace.COLOR_OUTER, 8));

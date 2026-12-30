@@ -98,6 +98,21 @@ final class NodeEditorCanvas extends View {
         invalidate();
     }
 
+    /** Zooms around the canvas centre (toolbar + / - buttons). */
+    void zoomBy(float factor) {
+        editor.dismissInlineEditor();
+        float next = Math.max(0.35f, Math.min(2.5f, zoom * factor));
+        if (next == zoom) return;
+        float cx = getWidth() / 2f, cy = getHeight() / 2f;
+        float worldCx = (cx - offsetX) / scale();
+        float worldCy = (cy - offsetY) / scale();
+        zoom = next;
+        offsetX = cx - worldCx * scale();
+        offsetY = cy - worldCy * scale();
+        editor.updateZoom();
+        invalidate();
+    }
+
     void reset() {
         editor.dismissInlineEditor();
         zoom = 1f;

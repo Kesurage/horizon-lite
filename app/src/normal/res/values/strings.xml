@@ -573,4 +573,16 @@ LöVE is distributed under the zlib license. The app also uses other free librar
         <item quantity="one">%1$d property</item>
         <item quantity="other">%1$d properties</item>
     </plurals>
+
+    <string name="cl_node_zoom_in">Zoom in</string>
+    <string name="cl_node_zoom_out">Zoom out</string>
+    <string name="cl_node_help_title">How nodes work</string>
+    <string name="cl_node_help_add">Tap + to open the node catalog and add a node to the canvas.</string>
+    <string name="cl_node_help_connect">Drag from a port on the right side of a node to an input on another node to connect them.</string>
+    <string name="cl_node_help_drop">Drop a wire on empty space to create a connected node right there.</string>
+    <string name="cl_node_help_edit">Tap a node once to select it, tap it again to edit its values inline.</string>
+    <string name="cl_node_help_zoom">Pinch to zoom, drag empty space to pan, or use the + and \u2212 buttons.</string>
+    <string name="cl_node_help_toolbar">The toolbar edits the selected node: parameters, duplicate, disconnect and delete.</string>
+    <string name="cl_node_help_save">SAVE writes the diagram and its generated Lua into the project.</string>
+    <string name="cl_node_help_close">CLOSE</string>
 </resources>

@@ -140,6 +140,7 @@ final class ForgeCanvas extends View {
         java.util.List<ForgeScene.Entity> order = scene.drawOrder();
         for (int i = order.size() - 1; i >= 0; i--) {
             ForgeScene.Entity entity = order.get(i);
+            if (entity.locked) continue;
             if (worldX >= entity.x && worldX <= entity.x + entity.w
                     && worldY >= entity.y && worldY <= entity.y + entity.h) {
                 return entity;
@@ -180,6 +181,12 @@ final class ForgeCanvas extends View {
                     ForgeScene.Entity entity = host.selected();
                     entity.x = toWorldX(event.getX()) - grabOffsetX;
                     entity.y = toWorldY(event.getY()) - grabOffsetY;
+                    ForgeScene scene = host.scene();
+                    int snap = scene == null ? 0 : scene.snap;
+                    if (snap > 0) {
+                        entity.x = Math.round(entity.x / snap) * (float) snap;
+                        entity.y = Math.round(entity.y / snap) * (float) snap;
+                    }
                     host.changed();
                     invalidate();
                 } else if (!draggingEntity) {
@@ -203,13 +210,24 @@ final class ForgeCanvas extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         boolean light = Workspace.isLightTheme();
-        canvas.drawColor(Workspace.COLOR_PANEL);
+        ForgeScene scene = host.scene();
+        if (scene != null && scene.background != null && !scene.background.isEmpty()) {
+            canvas.drawColor(parseColor(scene.background));
+        } else {
+            canvas.drawColor(Workspace.COLOR_PANEL);
+        }
         drawGrid(canvas, light);
 
-        ForgeScene scene = host.scene();
         if (scene == null) return;
         for (ForgeScene.Entity entity : scene.drawOrder()) {
             drawEntity(canvas, entity, entity == host.selected());
+        }
+        if (scene.darkness > 0f) {
+            // preview the scene's darkness level
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(Color.argb(Math.round(Math.min(0.95f, scene.darkness) * 255),
+                0, 0, 0));
+            canvas.drawRect(0f, 0f, getWidth(), getHeight(), fill);
         }
     }
 
@@ -243,8 +261,11 @@ final class ForgeCanvas extends View {
         float bottom = toScreenY(entity.y + entity.h);
         RectF bounds = new RectF(left, top, right, bottom);
         int color = parseColor(entity.color);
+        // hidden entities stay visible in the editor, faded
+        int alpha = entity.visible ? 255 : 90;
 
         canvas.save();
+        if (!entity.visible) canvas.saveLayerAlpha(0f, 0f, (float) getWidth(), (float) getHeight(), alpha);
         if (entity.rotation != 0f) {
             canvas.rotate(entity.rotation, bounds.centerX(), bounds.centerY());
         }
@@ -289,6 +310,11 @@ final class ForgeCanvas extends View {
         }
         text.setColor(Workspace.COLOR_MUTED);
         canvas.drawText(entity.name, left, top - 10f, text);
+        if (entity.locked) {
+            text.setColor(Workspace.SHEET_GOLD);
+            canvas.drawText("[locked]", left, top - 28f, text);
+        }
+        if (!entity.visible) canvas.restore();
         canvas.restore();
     }
 

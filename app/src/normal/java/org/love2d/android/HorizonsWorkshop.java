@@ -103,6 +103,15 @@ final class HorizonsWorkshop {
             new Plugin("lurker", "lurker", "hot-reload .lua on change", "0.7", "MIT",
                 "https://github.com/rxi/lurker",
                 "folder lib/lurker · none", "UTIL"),
+            new Plugin("flux", "Flux", "fast lightweight tweening (rxi)", "0.2", "MIT",
+                "https://github.com/rxi/flux",
+                "single file lib/flux.lua · none", "UTIL"),
+            new Plugin("shack", "shack", "screen shake, rotation and zoom effects", "0.1", "MIT",
+                "https://github.com/Ulydev/shack",
+                "single file lib/shack.lua · none", "UTIL"),
+            new Plugin("baton", "Baton", "keyboard + gamepad input bindings", "1.0.2", "MIT",
+                "https://github.com/tesselode/baton",
+                "single file lib/baton.lua · none", "UTIL"),
         };
     }
 

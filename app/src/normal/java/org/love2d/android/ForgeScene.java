@@ -38,6 +38,20 @@ final class ForgeScene {
         /** Project-relative image path, empty for shapes. */
         String image = "";
         int layer = 1;
+        /** Gameplay tag, e.g. "solid", "enemy", "door" (LoveForge-style). */
+        String tag = "";
+        /** Blocks movement in forge.move(). */
+        boolean solid;
+        /** Drawn by the game (the editor still shows it faded). */
+        boolean visible = true;
+        /** Cannot be moved or selected in the editor. */
+        boolean locked;
+        /** Spritesheet animation: 1 = a single frame. */
+        int frames = 1;
+        int frameWidth;
+        int frameHeight;
+        int fps = 8;
+        boolean loop = true;
 
         Entity copy() {
             Entity entity = new Entity();
@@ -53,11 +67,29 @@ final class ForgeScene {
             entity.color = color;
             entity.image = image;
             entity.layer = layer;
+            entity.tag = tag;
+            entity.solid = solid;
+            entity.visible = visible;
+            entity.locked = locked;
+            entity.frames = frames;
+            entity.frameWidth = frameWidth;
+            entity.frameHeight = frameHeight;
+            entity.fps = fps;
+            entity.loop = loop;
             return entity;
         }
     }
 
     String name = "scene1";
+    /** Scene background (hex RRGGBB); empty keeps the game's clear colour. */
+    String background = "";
+    /** Darkness overlay 0..0.95 (LoveForge scenes can set a light level). */
+    float darkness;
+    /** Logical scene size in pixels. */
+    int width = 1280;
+    int height = 720;
+    /** Snap grid in pixels; 0 disables snapping. */
+    int snap = 16;
     final ArrayList<Entity> entities = new ArrayList<>();
 
     /** Adds a default rectangle near the centre of the canvas. */
@@ -112,6 +144,15 @@ final class ForgeScene {
             if (trimmed.startsWith("name") && scene.name.equals(fallbackName)) {
                 String value = stringValue(trimmed, "name");
                 if (!value.isEmpty()) scene.name = value;
+            } else if (trimmed.startsWith("background")) {
+                scene.background = stringValue(trimmed, "background");
+            } else if (trimmed.startsWith("darkness")) {
+                scene.darkness = floatValue(trimmed, "darkness", 0f);
+            } else if (trimmed.startsWith("size")) {
+                scene.width = (int) floatValue(trimmed, "w", scene.width);
+                scene.height = (int) floatValue(trimmed, "h", scene.height);
+            } else if (trimmed.startsWith("snap")) {
+                scene.snap = (int) floatValue(trimmed, "snap", 16f);
             } else if (trimmed.startsWith("{") && trimmed.contains("name=")) {
                 Entity entity = new Entity();
                 entity.name = stringValue(trimmed, "name");
@@ -128,6 +169,15 @@ final class ForgeScene {
                 if (!color.isEmpty()) entity.color = color;
                 entity.image = stringValue(trimmed, "image");
                 entity.layer = (int) floatValue(trimmed, "layer", 1f);
+                entity.tag = stringValue(trimmed, "tag");
+                entity.solid = boolValue(trimmed, "solid", false);
+                entity.visible = boolValue(trimmed, "visible", true);
+                entity.locked = boolValue(trimmed, "locked", false);
+                entity.frames = (int) floatValue(trimmed, "frames", 1f);
+                entity.frameWidth = (int) floatValue(trimmed, "frameWidth", 0f);
+                entity.frameHeight = (int) floatValue(trimmed, "frameHeight", 0f);
+                entity.fps = (int) floatValue(trimmed, "fps", 8f);
+                entity.loop = boolValue(trimmed, "loop", true);
                 if (entity.name.isEmpty()) entity.name = "object";
                 scene.entities.add(entity);
             }
@@ -143,6 +193,13 @@ final class ForgeScene {
         int end = line.indexOf('"', start);
         if (end < 0) return "";
         return line.substring(start, end);
+    }
+
+    private static boolean boolValue(String line, String key, boolean fallback) {
+        String marker = key + "=";
+        int at = line.indexOf(marker);
+        if (at < 0) return fallback;
+        return line.startsWith("true", at + marker.length());
     }
 
     private static float floatValue(String line, String key, float fallback) {
@@ -171,6 +228,10 @@ final class ForgeScene {
         out.append("-- Draw with: local forge = require(\"lib.horizons.forge\"); forge.draw(scene)\n");
         out.append("return {\n");
         out.append("\tname = \"").append(name).append("\",\n");
+        out.append("\tbackground = \"").append(background).append("\",\n");
+        out.append("\tdarkness = ").append(num(darkness)).append(",\n");
+        out.append("\tsize = { w = ").append(width).append(", h = ").append(height).append(" },\n");
+        out.append("\tsnap = ").append(snap).append(",\n");
         out.append("\tentities = {\n");
         for (Entity entity : entities) {
             out.append("\t\t{ name=\"").append(escape(entity.name))
@@ -184,7 +245,16 @@ final class ForgeScene {
                 .append(", sy=").append(num(entity.sy))
                 .append(", color=\"").append(entity.color)
                 .append("\", image=\"").append(escape(entity.image))
-                .append("\", layer=").append(entity.layer).append(" },\n");
+                .append("\", layer=").append(entity.layer)
+                .append(", tag=\"").append(escape(entity.tag))
+                .append("\", solid=").append(entity.solid)
+                .append(", visible=").append(entity.visible)
+                .append(", locked=").append(entity.locked)
+                .append(", frames=").append(entity.frames)
+                .append(", frameWidth=").append(entity.frameWidth)
+                .append(", frameHeight=").append(entity.frameHeight)
+                .append(", fps=").append(entity.fps)
+                .append(", loop=").append(entity.loop).append(" },\n");
         }
         out.append("\t},\n");
         out.append("}\n");
