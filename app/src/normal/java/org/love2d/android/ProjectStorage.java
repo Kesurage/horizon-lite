@@ -132,6 +132,11 @@ final class ProjectStorage implements CodeEditor.Storage {
         return value != null && value;
     }
 
+    /** Project root this storage owns; node-entry dialogs create starter files here. */
+    synchronized File root() {
+        return projectRoot;
+    }
+
     // Rescan ancestors so a collapsed folder cannot hide a deletion.
     synchronized File resolveOpenDocument(File file) throws IOException {
         if (!contains(file) || file.equals(projectRoot)) return null;

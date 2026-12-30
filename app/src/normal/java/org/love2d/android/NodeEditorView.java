@@ -42,6 +42,8 @@ final class NodeEditorView extends FrameLayout {
     private final ScrollView toolbarScroll;
     private final NodeEditorCanvas grid;
     private boolean landscapeAvailable = true;
+    private final LinearLayout emptyState;
+    private final TextView emptyAdd, emptyGuide;
 
     NodeEditorView(Activity activity, Runnable dirtyChanged, SaveGraph saveAction) {
         super(activity);
@@ -61,6 +63,54 @@ final class NodeEditorView extends FrameLayout {
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(ui.dp(64), ui.dp(12), ui.dp(12), ui.dp(52));
         addView(hint, new LayoutParams(-1, -1));
+
+        // ---- empty-canvas call to action (v1.8.0) -------------------------
+        // A loaded but empty diagram shows a big centered "ADD NODE" button.
+        // The v1.7.1 build showed nothing but a small hint line — users read
+        // the canvas as broken and reported "no options at all".
+        emptyState = new LinearLayout(activity);
+        emptyState.setOrientation(LinearLayout.VERTICAL);
+        emptyState.setGravity(Gravity.CENTER);
+        addView(emptyState, new LayoutParams(-1, -1));
+        WorkspaceIconView emptyIcon = new WorkspaceIconView(activity,
+                WorkspaceIconView.NODE, Workspace.COLOR_FOLDER);
+        LinearLayout.LayoutParams emptyIconParams =
+                new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44));
+        emptyIconParams.bottomMargin = ui.dp(10);
+        emptyState.addView(emptyIcon, emptyIconParams);
+        TextView emptyTitle = new TextView(activity);
+        emptyTitle.setText(activity.getString(R.string.cl_node_empty_canvas_title));
+        emptyTitle.setGravity(Gravity.CENTER);
+        emptyTitle.setTextColor(Workspace.COLOR_TEXT);
+        emptyTitle.setTextSize(16);
+        emptyTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        emptyState.addView(emptyTitle, new LinearLayout.LayoutParams(-2, -2));
+        TextView emptyBody = new TextView(activity);
+        emptyBody.setText(activity.getString(R.string.cl_node_empty_canvas_hint));
+        emptyBody.setGravity(Gravity.CENTER);
+        emptyBody.setTextColor(Workspace.COLOR_MUTED);
+        emptyBody.setTextSize(12);
+        emptyBody.setPadding(ui.dp(28), ui.dp(6), ui.dp(28), ui.dp(4));
+        emptyState.addView(emptyBody, new LinearLayout.LayoutParams(-2, -2));
+        emptyAdd = ui.control();
+        emptyAdd.setText(activity.getString(R.string.cl_node_empty_canvas_add));
+        emptyAdd.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        emptyAdd.setTextColor(Workspace.SHEET_GOLD);
+        emptyAdd.setOnClickListener(v -> {
+            if (session.graph() != null && canOpenNodeDialog()) catalog.showCatalog();
+        });
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(ui.dp(190), ui.dp(42));
+        addParams.topMargin = ui.dp(12);
+        emptyState.addView(emptyAdd, addParams);
+        emptyGuide = ui.control();
+        emptyGuide.setText(activity.getString(R.string.cl_node_empty_canvas_guide));
+        emptyGuide.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        emptyGuide.setTextColor(Workspace.COLOR_MUTED);
+        emptyGuide.setOnClickListener(v -> showHelp());
+        LinearLayout.LayoutParams guideParams = new LinearLayout.LayoutParams(ui.dp(190), ui.dp(36));
+        guideParams.topMargin = ui.dp(8);
+        emptyState.addView(emptyGuide, guideParams);
+        emptyState.setVisibility(GONE);
 
         toolbar = new LinearLayout(activity);
         toolbar.setOrientation(LinearLayout.VERTICAL);
@@ -287,12 +337,17 @@ final class NodeEditorView extends FrameLayout {
 
     void refreshContent() {
         boolean active = landscapeAvailable && session.graph() != null;
+        boolean empty = active && session.graph().nodes().isEmpty()
+                && session.graph().annotations().isEmpty();
         grid.setVisibility(active ? VISIBLE : GONE);
         toolbarScroll.setVisibility(active ? VISIBLE : GONE);
         zoomReset.setVisibility(active ? VISIBLE : GONE);
         zoomIn.setVisibility(active ? VISIBLE : GONE);
         zoomOut.setVisibility(active ? VISIBLE : GONE);
-        hint.setVisibility(!active || (session.graph().nodes().isEmpty() && session.graph().annotations().isEmpty()) ? VISIBLE : GONE);
+        emptyState.setVisibility(empty ? VISIBLE : GONE);
+        // The centered ADD NODE overlay replaces the old one-line hint when the
+        // diagram is loaded but empty, so the canvas never looks dead.
+        hint.setVisibility(!active ? VISIBLE : GONE);
         hint.setText(!landscapeAvailable ? R.string.cl_node_landscape_required
                 : session.loadFailed() ? R.string.cl_node_load_failed
                 : session.graph() == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
@@ -883,7 +938,7 @@ final class NodeEditorView extends FrameLayout {
         catalogDialog = null;
     }
 
-    private void closeTransientEditors() {
+    void closeTransientEditors() {
         parameterDialogs.closePicker();
         if (catalogDialog != null) {
             Dialog dialog = catalogDialog;

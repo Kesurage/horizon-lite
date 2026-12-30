@@ -45,7 +45,7 @@
     <string name="cl_save_codelove">Guardar cambios en Horizons-Lite</string>
     <string name="cl_open_files">Abrir carpetas y archivos</string>
     <string name="cl_empty_open">Ningún archivo abierto</string>
-    <string name="cl_empty_hint">Toca ☰ para ver las carpetas y abrir un archivo.</string>
+    <string name="cl_empty_hint">Toca ☰ para ver las carpetas y abrir un archivo — o toca NODES para crear un script de nodos.</string>
     <string name="cl_close_file">Cerrar %1$s</string>
     <string name="cl_file_changed_title">Archivo modificado fuera de Horizons-Lite</string>
     <string name="cl_file_changed_message">Este archivo se modificó fuera de Horizons-Lite desde que lo abriste. Si guardas ahora, los cambios externos se reemplazarán por el texto de este editor.</string>
@@ -123,7 +123,7 @@
     <string name="cl_fileops_exists">Ya existe un elemento con ese nombre.</string>
     <string name="cl_fileops_chars">El nombre contiene caracteres no permitidos.</string>
     <string name="cl_fileops_long">Nombre demasiado largo (máximo de 64 caracteres).</string>
-    <string name="cl_empty_hint_horizontal">Selecciona un archivo en el explorador para comenzar a editar.</string>
+    <string name="cl_empty_hint_horizontal">Selecciona un archivo en el explorador para comenzar a editar — o toca NODES para crear un script de nodos.</string>
     <string name="cl_collapse_console">Contraer consola</string>
     <string name="cl_toggle_console">Abrir o cerrar consola</string>
     <string name="cl_collapse_runtime_controls">Contraer controles del juego</string>
@@ -560,6 +560,20 @@
 
     <string name="cl_node_need_file">Abre primero un archivo Lua</string>
     <string name="cl_node_need_project">Abre primero una carpeta de proyecto</string>
+
+    <string name="cl_node_open_diagram_title">Diagrama de nodos</string>
+    <string name="cl_node_open_diagram_message">Este archivo representa un script Lua visual. ¿Crear %1$s junto a él y abrir el lienzo de nodos?</string>
+    <string name="cl_node_open_diagram_create">CREAR SCRIPT</string>
+    <string name="cl_node_create_script_title">Crear un script de nodos</string>
+    <string name="cl_node_create_script_message">NODES escribe Lua por ti: el diagrama es el código y CODE muestra el resultado. ¿Crear un script nuevo con su propio diagrama y abrir el lienzo?</string>
+    <string name="cl_node_create_script_action">CREAR</string>
+    <string name="cl_node_create_failed">No se pudo crear el script de nodos. Revisa el acceso a los archivos.</string>
+    <string name="cl_node_empty_canvas_title">El lienzo está vacío</string>
+    <string name="cl_node_empty_canvas_hint">Los eventos inician el flujo, las acciones hacen el trabajo y los valores aportan números, texto y colores. Añade tu primer nodo para empezar — guardar envía el Lua generado al script.</string>
+    <string name="cl_node_empty_canvas_add">AÑADIR NODO</string>
+    <string name="cl_node_empty_canvas_guide">CÓMO FUNCIONAN LOS NODOS</string>
+    <string name="cl_diag_ok">La estructura de Lua parece equilibrada</string>
+    <string name="cl_diag_problem">Línea %1$d: %2$s</string>
 
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_code_dirty">Guarda los cambios de Lua existentes antes de aplicar el código generado.</string>

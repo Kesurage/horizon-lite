@@ -1,5 +1,5 @@
--- lib/horizons/lighting.lua — lighting presets on top of the bundled
--- lighter plugin (with a no-plugin fallback).
+-- lib/horizons/lighting.lua — lighting presets, soft fallback lights and
+-- per-sprite normal maps on top of the bundled lighter plugin.
 --
 --   local lighting = require("lib.horizons.lighting")
 --   lighting.attach({ preset = "medium" })
@@ -17,7 +17,16 @@
 --
 -- Lights outside lighting.setCamera()'s radius are removed from the light
 -- world and re-added when they come back, so a big level does not pay for
--- lights that are off screen.
+-- lights that are off screen. Call lighting.draw() while your camera
+-- transform is active: everything it draws follows the current transform.
+--
+-- Lighting 2.0 (roadmap "normal maps"):
+--   lighting.setNormalMap(sprite, normalImage) — register a normal map
+--   lighting.drawLit(sprite, x, y, sx, sy, ox, oy) — draw with per-pixel lights
+--   lighting.setNormalStrength(0.8) — how strong the relief looks (0..1)
+-- Without the lighter plugin the ambient pass now falls back to soft radial
+-- gradient lights (a generated Image — no shader), so every project gets
+-- readable lighting; with the plugin the shadow world draws as before.
 
 local lighting = {}
 
@@ -35,10 +44,200 @@ lighting.lights = {}
 lighting.lightCount = 0
 lighting.world = nil
 lighting.ambientColor = { 0.02, 0.03, 0.08 }
+lighting.normalStrength = 0.8
 
 local Lighter = nil
 local ok, module = pcall(require, "lib.lighter")
 if ok then Lighter = module end
+
+-- Normal-map registry: drawable -> normalImage. Weak keys, so a sprite that
+-- gets garbage collected takes its normal map with it.
+local normalMaps = setmetatable({}, { __mode = "k" })
+
+-- The 8 nearest lights are sent as eight plain vec4 uniforms (position.xy,
+-- radius, intensity) instead of a uniform array: plain vec4 sends work on
+-- every LÖVE version this template runs on, array sends do not.
+local NORMAL_CODE = [[
+uniform Image normalTex;
+uniform vec4 sprite;    // world x, y, width, height
+uniform vec4 light0; uniform vec4 light1; uniform vec4 light2; uniform vec4 light3;
+uniform vec4 light4; uniform vec4 light5; uniform vec4 light6; uniform vec4 light7;
+uniform vec3 tint0; uniform vec3 tint1; uniform vec3 tint2; uniform vec3 tint3;
+uniform vec3 tint4; uniform vec3 tint5; uniform vec3 tint6; uniform vec3 tint7;
+uniform vec3 ambColor;
+uniform float strength;
+
+vec3 term(vec4 light, vec3 tint, vec2 world, vec3 n) {
+	if (light.w <= 0.0) return vec3(0.0);
+	vec2 delta = light.xy - world;
+	float dist = length(delta) + 0.0001;
+	// The light floats a little above the plane so flat surfaces keep some
+	// diffuse instead of glowing only at the silhouette.
+	vec3 L = normalize(vec3(delta, 52.0));
+	float facing = max(dot(n, L), 0.0);
+	float reach = clamp(1.0 - dist / light.z, 0.0, 1.0);
+	return tint * facing * reach * reach * light.w;
+}
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 pix) {
+	vec4 base = Texel(tex, uv) * color;
+	vec3 nraw = Texel(normalTex, uv).xyz * 2.0 - 1.0;
+	nraw.xy = nraw.xy * strength;
+	// Rebuild z so the normal always points out of the surface.
+	vec3 n = normalize(vec3(nraw.xy, sqrt(max(0.25, 1.0 - dot(nraw.xy, nraw.xy)))));
+	vec2 world = sprite.xy + uv * sprite.zw;
+	vec3 sum = term(light0, tint0, world, n)
+		+ term(light1, tint1, world, n)
+		+ term(light2, tint2, world, n)
+		+ term(light3, tint3, world, n)
+		+ term(light4, tint4, world, n)
+		+ term(light5, tint5, world, n)
+		+ term(light6, tint6, world, n)
+		+ term(light7, tint7, world, n);
+	return vec4(base.rgb * (ambColor + sum), base.a);
+}
+]]
+
+local normalEffect, effectReady = nil, false
+
+local function makeEffect()
+	if normalEffect ~= nil then return end
+	local make = love.graphics.newPixelEffect or love.graphics.newShader
+	if not make then return end
+	local worked, effect = pcall(make, NORMAL_CODE)
+	if worked and effect then
+		normalEffect = effect
+		effectReady = true
+	end
+end
+
+local function applyEffect(effect)
+	local setter = love.graphics.setPixelEffect or love.graphics.setShader
+	if setter then setter(effect) end
+end
+
+--- Registers a normal map for a sprite (an Image or Canvas).
+function lighting.setNormalMap(drawable, normalImage)
+	if drawable and normalImage then normalMaps[drawable] = normalImage end
+end
+
+function lighting.clearNormalMap(drawable)
+	normalMaps[drawable] = nil
+end
+
+--- How strong the relief appears: 0 (flat) .. 1 (full normal mapping).
+function lighting.setNormalStrength(value)
+	lighting.normalStrength = math.max(0.0, math.min(1.0, tonumber(value) or 0.8))
+end
+
+local function dimensions(drawable)
+	if drawable.getDimensions then
+		return drawable:getDimensions()
+	end
+	return drawable:getWidth(), drawable:getHeight()
+end
+
+local function plainDraw(drawable, x, y, sx, sy, ox, oy)
+	love.graphics.draw(drawable, x, y, 0, sx or 1, sy or sx or 1, ox or 0, oy or 0)
+end
+
+--- Sends the eight lights nearest to a point as individual uniforms.
+local function sendLights(effect, x, y)
+	local candidates = lighting._litOrder or {}
+	lighting._litOrder = candidates
+	local count = 0
+	for _, light in pairs(lighting.lights) do
+		count = count + 1
+		local dx, dy = light.x - x, light.y - y
+		light._d = dx * dx + dy * dy
+		candidates[count] = light
+	end
+	for i = #candidates, count + 1, -1 do candidates[i] = nil end
+	table.sort(candidates, function(a, b) return a._d < b._d end)
+	for i = 1, 8 do
+		local light = candidates[i]
+		local name = "light" .. (i - 1)
+		local tint = "tint" .. (i - 1)
+		if light then
+			effect:send(name, light.x, light.y, light.radius or 180, light.a or 1)
+			effect:send(tint, light.r or 1, light.g or 1, light.b or 1)
+		else
+			effect:send(name, 0, 0, 1, 0)
+			effect:send(tint, 0, 0, 0)
+		end
+	end
+end
+
+--- Draws a sprite with per-pixel normal-map lighting. Only scale and origin
+--- are honoured; rotate lit sprites by baking the rotation into the image.
+function lighting.drawLit(drawable, x, y, sx, sy, ox, oy)
+	if drawable == nil then return end
+	local normalImage = normalMaps[drawable]
+	makeEffect()
+	if not normalImage or not effectReady then
+		plainDraw(drawable, x, y, sx, sy, ox, oy)
+		return
+	end
+	local w, h = dimensions(drawable)
+	sx = sx or 1
+	sy = sy or sx
+	ox = ox or 0
+	oy = oy or 0
+	local ambient = lighting.preset.ambient
+	normalEffect:send("normalTex", normalImage)
+	normalEffect:send("sprite", x - ox * sx, y - oy * sy, w * sx, h * sy)
+	normalEffect:send("ambColor",
+		lighting.ambientColor[1] + ambient,
+		lighting.ambientColor[2] + ambient,
+		lighting.ambientColor[3] + ambient)
+	normalEffect:send("strength", lighting.normalStrength)
+	sendLights(normalEffect, x, y)
+	applyEffect(normalEffect)
+	love.graphics.draw(drawable, x, y, 0, sx, sy, ox, oy)
+	applyEffect(nil)
+end
+
+-- ---------------------------------------------------------------------------
+-- Soft fallback lights (generated radial-gradient Image, no shader needed)
+-- for projects without the lighter plugin — including the web export.
+-- ---------------------------------------------------------------------------
+
+local gradientImage
+
+local function makeGradient(size)
+	local data = love.image.newImageData(size, size)
+	local half = size / 2 - 0.5
+	for py = 0, size - 1 do
+		local dy = py - half
+		for px = 0, size - 1 do
+			local dx = px - half
+			local d = math.sqrt(dx * dx + dy * dy) / half
+			local a = d >= 1 and 0 or (1 - d) * (1 - d)
+			data:setPixel(px, py, 1, 1, 1, a)
+		end
+	end
+	return love.graphics.newImage(data)
+end
+
+local function drawFallbackLights()
+	if lighting.lightCount == 0 then return end
+	if not gradientImage then gradientImage = makeGradient(64) end
+	local previousBlend = love.graphics.getBlendMode()
+	local r, g, b, a = love.graphics.getColor()
+	love.graphics.setBlendMode("add")
+	for _, light in pairs(lighting.lights) do
+		local radius = (light.radius or 180) * 2
+		love.graphics.setColor(light.r or 1, light.g or 1, light.b or 1, light.a or 1)
+		love.graphics.draw(gradientImage, light.x - radius / 2, light.y - radius / 2,
+			0, radius / 64, radius / 64)
+	end
+	love.graphics.setBlendMode(previousBlend)
+	love.graphics.setColor(r, g, b, a)
+end
+
+-- ---------------------------------------------------------------------------
+-- Public API (1.x surface unchanged, plus the normal-map additions)
+-- ---------------------------------------------------------------------------
 
 --- Creates the light world. Options: preset, ambient, radius.
 function lighting.attach(options)
@@ -135,7 +334,8 @@ function lighting.update(dt)
 	end
 end
 
---- Draws the ambient darkness and the near lights. Call after the world.
+--- Draws the ambient darkness and the near lights. Call after the world,
+--- with the same camera transform active that drew the world.
 function lighting.draw()
 	-- ambient darkness: cheaper than any shader and works without plugins
 	local r, g, b = lighting.ambientColor[1], lighting.ambientColor[2], lighting.ambientColor[3]
@@ -144,6 +344,9 @@ function lighting.draw()
 	love.graphics.setColor(1, 1, 1, 1)
 	if lighting.world then
 		lighting.world:drawLights()
+	else
+		-- No shadow plugin: soft radial lights still make the scene readable.
+		drawFallbackLights()
 	end
 end
 

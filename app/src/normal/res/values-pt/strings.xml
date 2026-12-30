@@ -45,7 +45,7 @@
     <string name="cl_save_codelove">Salvar alterações no Horizons-Lite</string>
     <string name="cl_open_files">Abrir pastas e arquivos</string>
     <string name="cl_empty_open">Nenhum arquivo aberto</string>
-    <string name="cl_empty_hint">Toque em ☰ para acessar suas pastas e abrir um arquivo.</string>
+    <string name="cl_empty_hint">Toque em ☰ para acessar suas pastas e abrir um arquivo — ou toque em NODES para criar um script de nós.</string>
     <string name="cl_close_file">Fechar %1$s</string>
     <string name="cl_file_changed_title">Arquivo alterado fora do Horizons-Lite</string>
     <string name="cl_file_changed_message">Este arquivo foi modificado em outro lugar desde que você o abriu. Se salvar agora, essas alterações externas serão substituídas pelo texto deste editor.</string>
@@ -123,7 +123,7 @@
     <string name="cl_fileops_exists">Já existe um item com esse nome.</string>
     <string name="cl_fileops_chars">O nome contém caracteres proibidos.</string>
     <string name="cl_fileops_long">Nome muito longo (máximo de 64 caracteres).</string>
-    <string name="cl_empty_hint_horizontal">Selecione um arquivo no painel de arquivos para começar a editar.</string>
+    <string name="cl_empty_hint_horizontal">Selecione um arquivo no painel de arquivos para começar a editar — ou toque em NODES para criar um script de nós.</string>
     <string name="cl_collapse_console">Recolher console</string>
     <string name="cl_toggle_console">Abrir ou fechar console</string>
     <string name="cl_collapse_runtime_controls">Recolher controles do jogo</string>
@@ -560,6 +560,20 @@
 
     <string name="cl_node_need_file">Abra primeiro um arquivo Lua</string>
     <string name="cl_node_need_project">Abra primeiro uma pasta de projeto</string>
+
+    <string name="cl_node_open_diagram_title">Diagrama de nós</string>
+    <string name="cl_node_open_diagram_message">Este arquivo representa um script Lua visual. Criar %1$s ao lado dele e abrir o painel de nós?</string>
+    <string name="cl_node_open_diagram_create">CRIAR SCRIPT</string>
+    <string name="cl_node_create_script_title">Criar um script de nós</string>
+    <string name="cl_node_create_script_message">O NODES escreve Lua por você: o diagrama é o código e o CODE mostra o resultado. Criar um script novo com o próprio diagrama e abrir o painel?</string>
+    <string name="cl_node_create_script_action">CRIAR</string>
+    <string name="cl_node_create_failed">Não foi possível criar o script de nós. Verifique o acesso aos arquivos.</string>
+    <string name="cl_node_empty_canvas_title">O painel está vazio</string>
+    <string name="cl_node_empty_canvas_hint">Eventos iniciam o fluxo, ações fazem o trabalho e valores alimentam números, texto e cores. Adicione o primeiro nó para começar — salvar envia o Lua gerado ao script.</string>
+    <string name="cl_node_empty_canvas_add">ADICIONAR NÓ</string>
+    <string name="cl_node_empty_canvas_guide">COMO OS NÓS FUNCIONAM</string>
+    <string name="cl_diag_ok">A estrutura do Lua parece equilibrada</string>
+    <string name="cl_diag_problem">Linha %1$d: %2$s</string>
 
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_code_dirty">Salve as alterações do código Lua existente antes de aplicar o código gerado.</string>

@@ -181,6 +181,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
      * provedores e esta protecao nao cobre a morte abrupta do processo.
      */
     public synchronized boolean writeText(File file, String text) {
+        invalidateListings();
         if (file == null || text == null) return false;
         final byte[] replacement = text.getBytes(StandardCharsets.UTF_8);
         if (replacement.length > MAX_EDITOR_TEXT_BYTES) {
@@ -264,9 +265,38 @@ final class DirectSafStorage implements CodeEditor.Storage {
         }
     }
 
+    /** Short-lived listing cache (performance pass): the file tree re-asks
+     *  for the same folders on every render (open, tab switch, save, theme
+     *  change) and each miss was a ContentResolver query. A 750 ms mirror
+     *  amortises those bursts. Mutations through this storage drop the whole
+     *  cache immediately; entries also expire so writes made through OTHER
+     *  handles of the same tree (the node editor's project storage) show up
+     *  on their own within a moment. */
+    private static final long LIST_CACHE_MS = 750;
+
+    private static final class CachedList {
+        final List<Entry> entries;
+        final long stamp;
+
+        CachedList(List<Entry> entries, long stamp) {
+            this.entries = entries;
+            this.stamp = stamp;
+        }
+    }
+
+    private final java.util.HashMap<String, CachedList> listCache =
+            new java.util.HashMap<>();
+
     private List<Entry> listDocuments(File directory) throws IOException {
         requireUri(directory);
         String dirId = requireDocumentId(directory);
+        String cacheKey = directory.getAbsolutePath();
+        CachedList cached = listCache.get(cacheKey);
+        if (cached != null) {
+            if (System.currentTimeMillis() - cached.stamp < LIST_CACHE_MS)
+                return new ArrayList<>(cached.entries);
+            listCache.remove(cacheKey);
+        }
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirId);
         Cursor cursor = resolver.query(childrenUri,
             new String[]{
@@ -318,10 +348,18 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 return a.name.compareToIgnoreCase(b.name);
             }
         });
-        return result;
+        if (listCache.size() > 24) listCache.clear();
+        listCache.put(cacheKey, new CachedList(result, System.currentTimeMillis()));
+        return new ArrayList<>(result);
+    }
+
+    /** Any write through this storage invalidates every cached listing. */
+    private void invalidateListings() {
+        listCache.clear();
     }
 
     synchronized Entry createFile(File parent, String name) throws IOException {
+        invalidateListings();
         validateName(name);
         Uri parentUri = requireUri(parent);
         Uri created = DocumentsContract.createDocument(resolver, parentUri,
@@ -334,6 +372,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized Entry createDirectory(File parent, String name) throws IOException {
+        invalidateListings();
         validateName(name);
         Uri parentUri = requireUri(parent);
         Uri created = DocumentsContract.createDocument(resolver, parentUri,
@@ -347,6 +386,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized boolean delete(File file) {
+        invalidateListings();
         try {
             Uri uri = requireUri(file);
             boolean ok = DocumentsContract.deleteDocument(resolver, uri);
@@ -361,6 +401,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized File rename(File target, String newName) throws IOException {
+        invalidateListings();
         validateName(newName);
         Uri uri = requireUri(target);
         Uri renamed = DocumentsContract.renameDocument(resolver, uri, newName);
@@ -394,6 +435,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized File move(File target, File destination) throws IOException {
+        invalidateListings();
         Uri sourceUri = requireUri(target);
         Uri sourceParentUri = requireUri(target.getParentFile());
         Uri destinationUri = requireUri(destination);

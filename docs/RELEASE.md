@@ -1,5 +1,67 @@
 # Release notes & signing
 
+## v1.8.0 (NODES always opens, Lighting 2.0, physics library, live Lua diagnostics)
+
+- NODES ENTRY POINTS — the "still doesn't work" report was three separate
+  dead ends, all fixed:
+  - With no file open the whole tools row was hidden, so there was
+    literally no NODES button unless a .lua was already open. The row now
+    stays visible (NODES only) and the empty-state hint mentions it;
+    tapping NODES with nothing open offers to create a fresh node script
+    (`untitled-nodes.lua` + diagram) in the project root and opens the
+    canvas on it.
+  - Tapping a `.node` file opened it as a blank text tab (the project's
+    real diagrams live in a hidden `.codelove` mirror, so a user-made
+    .node was just an empty file). A .node now routes to the node
+    editor: `main.lua.node` opens `main.lua` on the canvas, a bare
+    `graph.node` binds to `graph.lua` and offers to create that script,
+    and a real diagram payload typed into the .node is migrated into the
+    sidecar so it actually loads.
+  - A non-Lua file in NODES mode showed a dead canvas (no toolbar, no
+    options); it now routes through the create-a-visual-Lua flow, and
+    switching tabs while in canvas mode correctly returns to CODE mode
+    instead of leaving a stale graph over the new tab.
+- EMPTY CANVAS — a loaded but empty diagram now shows a centered
+  "The canvas is empty" panel with a gold ADD NODE button and a
+  HOW NODES WORK button, instead of one small hint line. Console command
+  `nodes` opens the canvas (and creates a script if nothing is open).
+- TERMINAL FILTER — the FILTER button on the collapsed console strip
+  showed a filter box with no visible logs, reading as a placeholder.
+  Tapping FILTER now expands the console first, and re-expanding with a
+  filter still typed restores the row so the active filter is always
+  visible.
+- LIGHTING 2.0 (roadmap) — lib/horizons/lighting.lua gains normal maps:
+  `lighting.setNormalMap(sprite, image)` + `lighting.drawLit(...)` render
+  per-pixel point lights (up to 8 nearest) with an adjustable relief
+  strength, using newPixelEffect on LÖVE 12 and falling back to the
+  classic API. Without the lighter plugin, `lighting.draw()` now composites
+  soft radial gradient lights (generated Image, no shader) so every
+  project gets readable lighting — including the web export.
+- PHYSICS (roadmap) — new lib/horizons/physics.lua: world/box/circle/
+  polygon/segment builders, a named collision matrix
+  (`physics.category` + `physics.setFilter`), weld/hinge/rope joints,
+  sprite binding with `physics.draw`, `physics.debug` wireframes, queries
+  and a stepped update with a spike cap. The interactive fixture editor
+  window stays on the roadmap as the next half.
+- LIVE LUA DIAGNOSTICS (roadmap) — the tools row shows a LUA chip: OK or
+  the first structural problem with its line (unbalanced brackets,
+  unterminated strings/comments, missing end/until). Tapping the chip
+  jumps to the line; saving reports the check in the console. Re-scans
+  debounce 450 ms after typing.
+- PERFORMANCE (roadmap) — DirectSafStorage caches folder listings for
+  750 ms (dropped on every write through the storage, with expiry so
+  writes through other handles appear on their own). The file tree no
+  longer re-queries the DocumentsProvider for the same folder on every
+  render (open, tab switch, theme change).
+- UPSTREAM — checked CodeLove 1.4.0 (Dec 25): the node catalog header and
+  labels were already ours; the recovery-callback fix does not apply to our
+  rewritten recovery path; the one item genuinely missing is renderer
+  selection for exported APKs/AABs (OpenGL/Vulkan/auto) — logged on the
+  roadmap under Export pipeline as the next port.
+- ROADMAP — statuses updated to match: Lighting 2.0 and diagnostics are
+  LANDED; physics editor, Workshop 2.0, export pipeline and performance
+  pass are IN PROGRESS with their remaining halves named.
+
 ## v1.7.1 (FORGE removed, NODES actually opens, first-open guide)
 
 - REMOVED — the FORGE mode. It was a second visual editor nobody asked for

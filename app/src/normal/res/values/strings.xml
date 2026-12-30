@@ -51,7 +51,7 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_save_codelove">Save changes in Horizons-Lite</string>
     <string name="cl_open_files">Open folders and files</string>
     <string name="cl_empty_open">No file open</string>
-    <string name="cl_empty_hint">Tap ☰ to browse folders and open a file.</string>
+    <string name="cl_empty_hint">Tap ☰ to browse folders and open a file — or tap NODES to create a node script.</string>
     <string name="cl_close_file">Close %1$s</string>
     <string name="cl_file_changed_title">File modified outside Horizons-Lite</string>
     <string name="cl_file_changed_message">This file has been modified elsewhere since you opened it. Saving now will overwrite those external changes with the text in this editor.</string>
@@ -129,7 +129,7 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_fileops_exists">An item with this name already exists.</string>
     <string name="cl_fileops_chars">The name contains forbidden characters.</string>
     <string name="cl_fileops_long">Name is too long (maximum 64 characters).</string>
-    <string name="cl_empty_hint_horizontal">Select a file in the file explorer to start editing.</string>
+    <string name="cl_empty_hint_horizontal">Select a file in the file explorer to start editing — or tap NODES to create a node script.</string>
     <string name="cl_collapse_console">Collapse console</string>
     <string name="cl_toggle_console">Open or close console</string>
     <string name="cl_collapse_runtime_controls">Collapse game controls</string>
@@ -566,6 +566,20 @@ LöVE is distributed under the zlib license. The app also uses other free librar
 
     <string name="cl_node_need_file">Open a Lua file first</string>
     <string name="cl_node_need_project">Open a project folder first</string>
+
+    <string name="cl_node_open_diagram_title">Node diagram</string>
+    <string name="cl_node_open_diagram_message">This file stands for a visual Lua script. Create %1$s next to it and open the node canvas?</string>
+    <string name="cl_node_open_diagram_create">CREATE SCRIPT</string>
+    <string name="cl_node_create_script_title">Create a node script</string>
+    <string name="cl_node_create_script_message">NODES writes Lua for you: the diagram is the code, and CODE shows the result. Create a new script with its own diagram and open the canvas?</string>
+    <string name="cl_node_create_script_action">CREATE</string>
+    <string name="cl_node_create_failed">Could not create the node script. Check file access.</string>
+    <string name="cl_node_empty_canvas_title">The canvas is empty</string>
+    <string name="cl_node_empty_canvas_hint">Events start the flow, actions do the work, and values feed numbers, text and colors into them. Add your first node to begin — save sends the generated Lua to the script.</string>
+    <string name="cl_node_empty_canvas_add">ADD NODE</string>
+    <string name="cl_node_empty_canvas_guide">HOW NODES WORK</string>
+    <string name="cl_diag_ok">Lua structure looks balanced</string>
+    <string name="cl_diag_problem">Line %1$d: %2$s</string>
 
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_code_dirty">Save the existing Lua changes before applying generated code.</string>
