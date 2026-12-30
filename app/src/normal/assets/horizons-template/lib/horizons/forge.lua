@@ -167,6 +167,59 @@ function forge.move(entity, dx, dy, scene)
 	return hitX, hitY
 end
 
+-- -------------------------------------------------------------- behaviors
+
+--- LoveForge-style behaviors, applied after the movement preset.
+-- entity.behavior = "bob" | "spin" | "patrol" | "draggable"
+--   bob:      behaviorAmount = amplitude (px), one cycle per 2 s
+--   spin:     behaviorAmount = degrees per second
+--   patrol:   behaviorAmount = range (px), behaviorSpeed = px per second
+--   draggable: follows the pointer while pressed inside the entity
+function forge.applyBehavior(entity, dt)
+	local kind = entity.behavior or ""
+	if kind == "" then return entity end
+	entity.time = (entity.time or 0) + dt
+
+	if kind == "bob" then
+		entity.baseY = entity.baseY or entity.y
+		local amplitude = entity.behaviorAmount or 8
+		entity.y = entity.baseY + math.sin(entity.time * 3.14159) * amplitude
+	elseif kind == "spin" then
+		entity.rotation = (entity.rotation or 0) + (entity.behaviorAmount or 30) * dt
+	elseif kind == "patrol" then
+		entity.baseX = entity.baseX or entity.x
+		entity.patrolDir = entity.patrolDir or 1
+		local range = entity.behaviorAmount or 64
+		local speed = entity.behaviorSpeed or 40
+		entity.x = entity.x + entity.patrolDir * speed * dt
+		if entity.x > entity.baseX + range then
+			entity.x = entity.baseX + range
+			entity.patrolDir = -1
+		elseif entity.x < entity.baseX - range then
+			entity.x = entity.baseX - range
+			entity.patrolDir = 1
+		end
+	elseif kind == "draggable" then
+		if love.mouse.isDown(1) then
+			local mx, my = love.mouse.getPosition()
+			if not entity.dragging then
+				if mx >= (entity.x or 0) and mx <= (entity.x or 0) + (entity.w or 0)
+					and my >= (entity.y or 0) and my <= (entity.y or 0) + (entity.h or 0) then
+					entity.dragging = true
+					entity.dragOffX, entity.dragOffY = mx - entity.x, my - entity.y
+				end
+			end
+			if entity.dragging then
+				entity.x = mx - entity.dragOffX
+				entity.y = my - entity.dragOffY
+			end
+		else
+			entity.dragging = nil
+		end
+	end
+	return entity
+end
+
 -- ---------------------------------------------------------- movement presets
 
 --- LoveForge-style movement presets, driven by the keyboard.

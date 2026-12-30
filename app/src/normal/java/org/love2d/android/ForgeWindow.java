@@ -518,6 +518,29 @@ final class ForgeWindow {
         });
         properties.addView(tagInput, new LinearLayout.LayoutParams(-1, -2));
 
+        // LoveForge-style behavior (bob / spin / patrol / draggable)
+        LinearLayout behaviorRow = new LinearLayout(activity);
+        behaviorRow.setOrientation(LinearLayout.HORIZONTAL);
+        behaviorRow.setGravity(Gravity.CENTER_VERTICAL);
+        final String[] behaviors = {"", "bob", "spin", "patrol", "draggable"};
+        TextView behavior = action(entity.behavior.isEmpty()
+            ? "BEHAVIOR none" : "BEHAVIOR " + entity.behavior, v -> {
+            int at = 0;
+            for (int i = 0; i < behaviors.length; i++) {
+                if (behaviors[i].equals(entity.behavior)) at = i;
+            }
+            entity.behavior = behaviors[(at + 1) % behaviors.length];
+            refreshProperties();
+        });
+        behaviorRow.addView(behavior, new LinearLayout.LayoutParams(-2, -2));
+        behaviorRow.addView(numberCell("AMOUNT", (int) entity.behaviorAmount, value ->
+            entity.behaviorAmount = value), new LinearLayout.LayoutParams(0, -2, 1f));
+        behaviorRow.addView(numberCell("SPEED", (int) entity.behaviorSpeed, value ->
+            entity.behaviorSpeed = value), new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams behaviorLp = new LinearLayout.LayoutParams(-1, -2);
+        behaviorLp.topMargin = dp(6);
+        properties.addView(behaviorRow, behaviorLp);
+
         properties.addView(label("IMAGE (project path, e.g. assets/hero.png)", 9,
             Workspace.COLOR_MUTED, Typeface.create(Typeface.DEFAULT, Typeface.BOLD)), new LinearLayout.LayoutParams(-2, -2));
         imageInput = input(entity.image, false);

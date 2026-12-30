@@ -46,6 +46,10 @@ final class ForgeScene {
         boolean visible = true;
         /** Cannot be moved or selected in the editor. */
         boolean locked;
+        /** LoveForge-style behavior: "", "bob", "spin", "patrol", "draggable". */
+        String behavior = "";
+        float behaviorAmount = 8f;
+        float behaviorSpeed = 40f;
         /** Spritesheet animation: 1 = a single frame. */
         int frames = 1;
         int frameWidth;
@@ -68,6 +72,9 @@ final class ForgeScene {
             entity.image = image;
             entity.layer = layer;
             entity.tag = tag;
+            entity.behavior = behavior;
+            entity.behaviorAmount = behaviorAmount;
+            entity.behaviorSpeed = behaviorSpeed;
             entity.solid = solid;
             entity.visible = visible;
             entity.locked = locked;
@@ -186,6 +193,9 @@ final class ForgeScene {
                 entity.image = stringValue(trimmed, "image");
                 entity.layer = (int) floatValue(trimmed, "layer", 1f);
                 entity.tag = stringValue(trimmed, "tag");
+                entity.behavior = stringValue(trimmed, "behavior");
+                entity.behaviorAmount = floatValue(trimmed, "behaviorAmount", 8f);
+                entity.behaviorSpeed = floatValue(trimmed, "behaviorSpeed", 40f);
                 entity.solid = boolValue(trimmed, "solid", false);
                 entity.visible = boolValue(trimmed, "visible", true);
                 entity.locked = boolValue(trimmed, "locked", false);
@@ -263,6 +273,9 @@ final class ForgeScene {
                 .append("\", image=\"").append(escape(entity.image))
                 .append("\", layer=").append(entity.layer)
                 .append(", tag=\"").append(escape(entity.tag))
+                .append("\", behavior=\"").append(escape(entity.behavior))
+                .append("\", behaviorAmount=").append(num(entity.behaviorAmount))
+                .append(", behaviorSpeed=").append(num(entity.behaviorSpeed))
                 .append("\", solid=").append(entity.solid)
                 .append(", visible=").append(entity.visible)
                 .append(", locked=").append(entity.locked)

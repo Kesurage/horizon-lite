@@ -16,6 +16,9 @@
   isSolid, solidsAt, move (axis-separated collision against solid entities)
   and applyPreset (top_down_rpg and platformer movement with coyote-free
   jumping, gravity and max fall speed).
+- BEHAVIORS (LoveForge port): entities can carry one behavior — bob, spin,
+  patrol or draggable — with amount and speed fields in the editor, and
+  forge.applyBehavior() running it in the game after the movement preset.
 - NODE EDITOR (LuaNodeEditor-inspired ease of use): zoom in / zoom out
   buttons that keep the canvas centre fixed, and a plain-language "How
   nodes work" sheet on the help button — tap + to add, drag a port to
