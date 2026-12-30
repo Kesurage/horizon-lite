@@ -37,14 +37,15 @@ final class GameExportApk {
     static void prepare(Activity activity, DirectSafStorage storage,
                         String name, String packageName, String versionName,
                         int versionCode, Uri iconUri, String architecture,
-                        int orientation, int permissions, boolean bundle) {
+                        int orientation, int permissions, int renderer, boolean bundle) {
         if (activity == null || storage == null || activity.isFinishing()) return;
         final OfflineApkIdentity identity;
         final File signingKey;
         try {
             if (!OfflineGameApk.isSupportedArchitecture(architecture)
-                    || !OfflineBinaryManifest.validGameOptions(orientation, permissions)) {
-                throw new IOException("Invalid APK architecture");
+                    || !OfflineBinaryManifest.validGameOptions(orientation, permissions)
+                    || !OfflineBinaryManifest.validRenderer(renderer)) {
+                throw new IOException("Invalid Android export options");
             }
             identity = OfflineApkIdentity.create(packageName, name, versionName, versionCode);
             if (bundle && versionCode > 2100000000) throw new IOException("Invalid AAB version code");
@@ -85,7 +86,7 @@ final class GameExportApk {
                     CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
                         activity, R.string.cl_export_stage_archive, false, bundle);
                     new Thread(() -> build(activity, storage, identity, iconUri,
-                            signingKey, password, architecture, orientation, permissions, progress, bundle),
+                            signingKey, password, architecture, orientation, permissions, renderer, progress, bundle),
                             "CodeLove-ApkExport").start();
                 });
     }
@@ -93,8 +94,16 @@ final class GameExportApk {
     private static void build(Activity activity, DirectSafStorage storage,
                               OfflineApkIdentity identity, Uri iconUri,
                               File signingKey, char[] password, String architecture,
-                              int orientation, int permissions,
+                              int orientation, int permissions, int renderer,
                               CodeLoveModal.ExportProgress progress, boolean bundle) {
+        // Older versions placed unsigned APKs directly in the cache root.
+        // This worker owns the APK/AAB export lock; only its exact old
+        // temporary-file prefix is eligible for migration cleanup.
+        File[] legacy = activity.getCacheDir().listFiles();
+        if (legacy != null) for (File entry : legacy) {
+            if (entry.isFile() && entry.getName().startsWith("codelove-unsigned-")
+                    && entry.getName().endsWith(".apk")) entry.delete();
+        }
         File love = null;
         File apk = null;
         try {
@@ -119,12 +128,12 @@ final class GameExportApk {
             int signStage = bundle ? R.string.cl_export_aab_stage_sign : R.string.cl_export_stage_sign;
             if (bundle) {
                 OfflineAabExportPipeline.export(activity, love, apk, signingKey, password,
-                    identity, iconUri, orientation, permissions,
+                    identity, iconUri, orientation, permissions, renderer,
                     () -> progress.stage(R.string.cl_export_aab_stage_assembly, 2),
                     () -> progress.stage(signStage, 3));
             } else {
                 OfflineApkExportPipeline.export(activity, love, apk,
-                    signingKey, password, null, identity, iconUri, architecture, orientation, permissions,
+                    signingKey, password, null, identity, iconUri, architecture, orientation, permissions, renderer,
                     () -> progress.stage(R.string.cl_export_stage_assembly, 2),
                     () -> progress.stage(signStage, 3));
             }
@@ -323,6 +332,11 @@ final class GameExportApk {
         if (error instanceof OfflineApkSigner.SigningKeyReadException
                 || error instanceof OfflineAabSigner.SigningKeyReadException) {
             hint = R.string.cl_export_error_key;
+        } else if (error instanceof GameExportArchive.SigningMaterialException) {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            CodeLoveNotice.error(activity, activity.getString(R.string.cl_export_signing_material,
+                    ((GameExportArchive.SigningMaterialException) error).filename));
+            return;
         } else if (stage == R.string.cl_export_stage_validate) {
             hint = R.string.cl_export_error_validate;
         } else if (stage == R.string.cl_export_stage_archive) {

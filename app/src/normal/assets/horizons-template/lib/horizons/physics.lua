@@ -9,13 +9,15 @@
 --   local floor = physics.box(world, { x = 400, y = 520, w = 720, h = 32, type = "static" })
 --   function love.update(dt) physics.update(world, dt) end
 --   function love.draw()
---     -- draw sprites at crate.body:getPosition(), then:
+--     love.graphics.draw(crate.image, crate.body:getPosition())
 --     physics.debug(world)
 --   end
 --
--- Bodies track their own sprite and drawing info: draw your sprites in
--- love.draw and physics.draw(world) renders them at their simulated spots
--- when you just want to see something move.
+-- Every builder returns a rig: a small table with .body, .fixture and .shape
+-- whose calls fall through to the body, so `crate:getX()` and
+-- `crate.body:getPosition()` both work. Bodies track their own sprite and
+-- drawing info: physics.setSprite(crate, { image = img }) then
+-- physics.draw(world) renders them at their simulated spots.
 
 local physicsLib = {}
 
@@ -77,6 +79,27 @@ local function assemble(world, spec)
         return body
 end
 
+--- Wraps a body + fixture so the usual Body methods can be called on the
+--- rig directly, while .body, .fixture and .shape stay reachable.
+local function rig(body, fixture, shape, kind)
+        return setmetatable({ body = body, fixture = fixture, shape = shape, type = kind }, {
+                __index = function(_, key)
+                        local value = body[key]
+                        if type(value) == "function" then
+                                return function(_, ...) return value(body, ...) end
+                        end
+                        return value
+                end,
+        })
+end
+
+--- Accepts a rig or a plain Body everywhere a body is expected.
+local function asBody(value)
+        if type(value) == "table" and value.body then return value.body end
+        return value
+end
+physicsLib.asBody = asBody
+
 local function fixtureDefaults(fixture, spec)
         fixture:setDensity(clampNumber(spec.density, 1))
         fixture:setRestitution(clampNumber(spec.restitution, 0.2))
@@ -90,7 +113,7 @@ function physicsLib.box(world, spec)
         local body = assemble(world, spec)
         local shape = love.physics.newRectangleShape(clampNumber(spec.w, 32), clampNumber(spec.h, 32))
         local fixture = love.physics.newFixture(body, shape)
-        return fixtureDefaults(fixture, spec), body
+        return rig(body, fixtureDefaults(fixture, spec), shape, "box"), body
 end
 
 --- Circle body. spec: x, y, r, ...
@@ -99,7 +122,7 @@ function physicsLib.circle(world, spec)
         local body = assemble(world, spec)
         local shape = love.physics.newCircleShape(clampNumber(spec.r, 16))
         local fixture = love.physics.newFixture(body, shape)
-        return fixtureDefaults(fixture, spec), body
+        return rig(body, fixtureDefaults(fixture, spec), shape, "circle"), body
 end
 
 --- Polygon body. spec: points = { x1, y1, x2, y2, ... } (convex, max 8).
@@ -112,7 +135,7 @@ function physicsLib.polygon(world, spec)
         local ok, shape = pcall(love.physics.newPolygonShape, spec.points)
         if not ok then return nil, body end
         local fixture = love.physics.newFixture(body, shape)
-        return fixtureDefaults(fixture, spec), body
+        return rig(body, fixtureDefaults(fixture, spec), shape, "polygon"), body
 end
 
 --- Segment (one-way ground) body from two points.
@@ -123,7 +146,7 @@ function physicsLib.segment(world, spec)
                 clampNumber(spec.x1, 0), clampNumber(spec.y1, 0),
                 clampNumber(spec.x2, spec.x1 or 0), clampNumber(spec.y2, spec.y1 or 0))
         local fixture = love.physics.newFixture(body, shape)
-        return fixtureDefaults(fixture, spec), body
+        return rig(body, fixtureDefaults(fixture, spec), shape, "segment"), body
 end
 
 -- ---------------------------------------------------------------------------
@@ -147,8 +170,12 @@ end
 --- spec: category = "player", mask = { "world", "pickups" }, group = 0.
 function physicsLib.setFilter(fixture, spec)
         spec = spec or {}
-        local own = spec.category and physicsLib.category(spec.category) or 1
-        local maskBits = 0
+        fixture = type(fixture) == "table" and fixture.fixture or fixture
+        -- Box2D wants bit masks: category n (1..16) is bit 2^(n-1).
+        local ownIndex = spec.category and physicsLib.category(spec.category) or 1
+        local own = math.floor(2 ^ (ownIndex - 1) + 0.5)
+        -- Default: collide with every category (all 16 bits set).
+        local maskBits = 0xFFFF
         if spec.mask == false then
                 maskBits = 0
         elseif type(spec.mask) == "table" then
@@ -169,18 +196,19 @@ end
 
 --- Weld two bodies rigidly.
 function physicsLib.weld(bodyA, bodyB)
-        return love.physics.newWeldJoint(bodyA, bodyB, 0, 0)
+        return love.physics.newWeldJoint(asBody(bodyA), asBody(bodyB), 0, 0)
 end
 
 --- Revolute (motor / hinge) joint at an anchor point.
 function physicsLib.hinge(bodyA, bodyB, x, y)
-        return love.physics.newRevoluteJoint(bodyA, bodyB, x, y)
+        return love.physics.newRevoluteJoint(asBody(bodyA), asBody(bodyB), x, y)
 end
 
 --- Distance (rope / spring) joint.
 function physicsLib.rope(bodyA, bodyB, length)
-        return love.physics.newRopeJoint(bodyA, bodyB,
-                bodyA:getX(), bodyA:getY(), bodyB:getX(), bodyB:getY(),
+        local a, b = asBody(bodyA), asBody(bodyB)
+        return love.physics.newRopeJoint(a, b,
+                a:getX(), a:getY(), b:getX(), b:getY(),
                 length or 100)
 end
 
@@ -202,7 +230,8 @@ end
 --           shape = "box"|"circle"|"polygon" (debug), tag = "crate" }
 function physicsLib.setSprite(body, entry)
         entry = entry or {}
-        meta(body:getWorld()).sprites[body] = entry
+        local plain = asBody(body)
+        meta(plain:getWorld()).sprites[plain] = entry
         return body
 end
 

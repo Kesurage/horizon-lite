@@ -1051,6 +1051,17 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        // External .love archives have no editor session to resume. Use the
+        // same shutdown path as the close button once the game is fully
+        // hidden, instead of leaving it running in the background.
+        if (externalArchiveRuntime && !isChangingConfigurations()) {
+            returnToEditor();
+        }
+    }
+
+    @Override
     protected void onPause() {
         lastStatsNanos = 0;
         if (standaloneConsole != null) {

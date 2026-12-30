@@ -102,6 +102,16 @@ final class NodeEditorView extends FrameLayout {
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(ui.dp(190), ui.dp(42));
         addParams.topMargin = ui.dp(12);
         emptyState.addView(emptyAdd, addParams);
+        TextView quickTitle = ui.catalogText(activity.getString(R.string.cl_node_quick_start), 11,
+                Workspace.COLOR_MUTED);
+        LinearLayout.LayoutParams quickTitleParams = new LinearLayout.LayoutParams(-2, -2);
+        quickTitleParams.topMargin = ui.dp(14);
+        emptyState.addView(quickTitle, quickTitleParams);
+        for (int from = 0; from < QUICK_STARTERS.length; from += 3) {
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(ui.dp(236), -2);
+            rowParams.topMargin = ui.dp(6);
+            emptyState.addView(quickStartRow(from), rowParams);
+        }
         emptyGuide = ui.control();
         emptyGuide.setText(activity.getString(R.string.cl_node_empty_canvas_guide));
         emptyGuide.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -119,6 +129,18 @@ final class NodeEditorView extends FrameLayout {
         deleteIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_DELETE, Workspace.COLOR_TEXT);
         unlinkIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_UNLINK, Workspace.COLOR_TEXT);
         add = ui.iconControl(addIcon);
+        // A bare "+" glyph is easy to miss; name the most important control.
+        TextView addLabel = ui.catalogText(activity.getString(R.string.cl_node_add), 9, Workspace.COLOR_FOLDER);
+        addLabel.setGravity(Gravity.CENTER);
+        addLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        FrameLayout.LayoutParams addLabelParams = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        addLabelParams.bottomMargin = ui.dp(2);
+        add.addView(addLabel, addLabelParams);
+        FrameLayout.LayoutParams addIconParams = new FrameLayout.LayoutParams(ui.dp(20), ui.dp(20),
+                Gravity.CENTER_HORIZONTAL);
+        addIconParams.topMargin = ui.dp(5);
+        addIcon.setLayoutParams(addIconParams);
         delete = ui.iconControl(deleteIcon);
         unlink = ui.iconControl(unlinkIcon);
         parametersIcon = new WorkspaceIconView(activity, WorkspaceIconView.SETTINGS, Workspace.COLOR_TEXT);
@@ -278,6 +300,7 @@ final class NodeEditorView extends FrameLayout {
 
         int[] lines = {
             R.string.cl_node_help_add,
+            R.string.cl_node_help_press,
             R.string.cl_node_help_connect,
             R.string.cl_node_help_drop,
             R.string.cl_node_help_edit,
@@ -834,6 +857,78 @@ final class NodeEditorView extends FrameLayout {
             grid.center(n);
         }
         refreshContent();
+    }
+
+    /** Adds a node with its header under the point the user tapped. */
+    void addNodeAt(NodeGraph.Kind kind, float worldX, float worldY) {
+        if (session.graph() == null || kind == null) return;
+        float x = worldX - NodeEditorCanvas.W / 2f;
+        float nodeHeight = grid.height(kind);
+        float y = session.graph().freeNodeY(x, worldY - 20f, NodeEditorCanvas.W, nodeHeight, grid::height);
+        if (Float.isNaN(y)) {
+            addNode(kind);
+            return;
+        }
+        NodeGraph.Node n = session.graph().add(kind, x, y);
+        if (n == null) {
+            CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);
+            return;
+        }
+        grid.selected = n;
+        grid.selectedAnnotation = null;
+        grid.pending = null;
+        refreshContent();
+    }
+
+    /**
+     * One-tap starters for an empty canvas (the LuaNodeEditor "nodes
+     * library" idea): the handful of nodes every script begins with.
+     */
+    private static final NodeGraph.Kind[] QUICK_STARTERS = {
+        NodeGraph.Kind.DRAW, NodeGraph.Kind.LOAD, NodeGraph.Kind.UPDATE,
+        NodeGraph.Kind.GRAPHICS_RECTANGLE, NodeGraph.Kind.GRAPHICS_PRINT,
+        NodeGraph.Kind.PRINT, NodeGraph.Kind.IF, NodeGraph.Kind.GET_NUMBER,
+    };
+
+    /** Short chip captions: full node titles do not fit a one-tap button. */
+    private static String quickLabel(NodeGraph.Kind kind) {
+        switch (kind) {
+            case GRAPHICS_RECTANGLE: return "rectangle";
+            case GRAPHICS_PRINT: return "text";
+            case GET_NUMBER: return "variable";
+            default: break;
+        }
+        return kind.title;
+    }
+
+    private TextView quickStarter(NodeGraph.Kind kind) {
+        TextView chip = ui.control();
+        chip.setText(quickLabel(kind));
+        chip.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        chip.setTextSize(10);
+        chip.setTextColor(Workspace.COLOR_TEXT);
+        chip.setSingleLine(true);
+        chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        chip.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        chip.setOnClickListener(v -> addNode(kind));
+        return chip;
+    }
+
+    private LinearLayout.LayoutParams quickStarterParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(32), 1f);
+        p.leftMargin = ui.dp(3);
+        p.rightMargin = ui.dp(3);
+        return p;
+    }
+
+    /** Three starters per row so every caption fits without ellipsizing. */
+    private LinearLayout quickStartRow(int from) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_HORIZONTAL);
+        for (int i = from; i < Math.min(QUICK_STARTERS.length, from + 3); i++)
+            row.addView(quickStarter(QUICK_STARTERS[i]), quickStarterParams());
+        return row;
     }
 
     @Override protected void onDetachedFromWindow() {

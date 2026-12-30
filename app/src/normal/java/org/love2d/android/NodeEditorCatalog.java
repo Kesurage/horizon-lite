@@ -185,7 +185,12 @@ final class NodeEditorCatalog {
                         if (editor.currentGraph() != current || !editor.isLandscapeAvailable() || !editor.isShown()) return;
                         NodeGraph.Kind chosen = compatibleCatalogVariant(current, source, output, kind);
                         if (chosen == null) return;
-                        if (source == null) editor.addNode(chosen);
+                        if (source == null) {
+                            // Opened from a long-press / double-tap on the canvas:
+                            // the node lands where the finger was, not centred.
+                            if (dropX != 0f || dropY != 0f) editor.addNodeAt(chosen, dropX, dropY);
+                            else editor.addNode(chosen);
+                        }
                         else editor.chooseConnectedInput(current, source, output, chosen, dropX, dropY);
                     });
                     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, ui.dp(40));

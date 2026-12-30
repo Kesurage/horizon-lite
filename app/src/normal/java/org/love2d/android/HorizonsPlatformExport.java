@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -246,9 +247,24 @@ final class HorizonsPlatformExport {
                 });
             } catch (IOException | RuntimeException e) {
                 if (temp != null) temp.delete();
+                if (e instanceof GameExportArchive.SigningMaterialException) {
+                    final String name = ((GameExportArchive.SigningMaterialException) e).filename;
+                    activity.runOnUiThread(() -> {
+                        if (!activity.isFinishing() && !activity.isDestroyed())
+                            CodeLoveNotice.error(activity, activity.getString(R.string.cl_export_signing_material, name));
+                    });
+                } else {
+                    Log.w(TAG, "Cannot export " + platform + " bundle", e);
+                    activity.runOnUiThread(() -> {
+                        if (!activity.isFinishing() && !activity.isDestroyed())
+                            CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
+                    });
+                }
             }
         }, "horizons-export-" + platform).start();
     }
+
+    private static final String TAG = "HorizonsExport";
 
     private static File stagedFile;
     private static String stagedNote;

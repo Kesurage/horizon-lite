@@ -27,6 +27,20 @@ final class GameExportArchive {
     private static final long MAX_BYTES = 512L * 1024L * 1024L;
     private static final int BUFFER_BYTES = 32 * 1024;
 
+    /** A signing-key container was found where only game assets belong. */
+    static final class SigningMaterialException extends IOException {
+        final String filename;
+        SigningMaterialException(String filename) {
+            super("Possible signing-key container in game project");
+            this.filename = filename;
+        }
+    }
+
+    private static void requireSafeAsset(DirectSafStorage.Entry entry) throws SigningMaterialException {
+        if (ExportArtifactPolicy.signingContainer(entry.name, entry.directory))
+            throw new SigningMaterialException(entry.name);
+    }
+
     static final class Summary {
         final int files;
         final long bytes;
@@ -96,10 +110,15 @@ final class GameExportArchive {
             String prefix, int depth) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Projeto profundo demais.");
         for (DirectSafStorage.Entry entry : entries) {
+            // v1.9.0 (upstream CodeLove port): never ship the editor's own
+            // metadata folder, previously exported packages, or a signing-key
+            // container inside a game.
+            if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             if (++entryCount > MAX_ENTRIES) {
                 throw new IOException("O projeto excede o limite de 10.000 entradas.");
             }
+            requireSafeAsset(entry);
             String path = prefix + entry.name;
             if (entry.directory) {
                 String directory = path + "/";
@@ -109,6 +128,7 @@ final class GameExportArchive {
                 copyEntries(zip, storage.list(entry.file), directory, depth + 1);
                 continue;
             }
+            if (ExportArtifactPolicy.skip(entry.name, false, false)) continue;
             reserve(path);
             if (++fileCount > MAX_ENTRIES) {
                 throw new IOException("O projeto excede o limite de 10.000 arquivos.");
@@ -142,7 +162,10 @@ final class GameExportArchive {
         long bytes = 0;
         for (DirectSafStorage.Entry entry : storage.list(folder)) {
             if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
+            if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
+            requireSafeAsset(entry);
+            if (ExportArtifactPolicy.skip(entry.name, entry.directory, false)) continue;
             long size = entry.directory ? estimateEntries(storage, entry.file, depth + 1, entries)
                                         : entry.size;
             if (size < 0 || size > MAX_BYTES || bytes > MAX_BYTES - size)

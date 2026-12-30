@@ -101,6 +101,22 @@ public class GameActivity extends SDLActivity {
         return args;
     }
 
+    /** The signed game owns this setting; the editor's preferences are never read here. */
+    private String[] exportedRendererArguments() {
+        try {
+            ApplicationInfo info = getPackageManager().getApplicationInfo(
+                    getPackageName(), PackageManager.GET_META_DATA);
+            // Manifest contract: 0 = OpenGL, 1 = Vulkan with fallback, 2 = automatic.
+            int renderer = info.metaData == null ? 2
+                    : info.metaData.getInt("org.love2d.android.EXPORT_RENDERER", 2);
+            if (renderer == 0) return new String[]{"--renderers", "opengl"};
+            if (renderer == 1) return new String[]{"--renderers", "vulkan,opengl"};
+        } catch (PackageManager.NameNotFoundException e) {
+            Log.w(TAG, "Cannot read exported renderer setting", e);
+        }
+        return new String[0]; // LÖVE handles conf.lua and its default renderer order.
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         Log.d(TAG, "started");
@@ -115,7 +131,7 @@ public class GameActivity extends SDLActivity {
             // Keep the original runtime orientation policy.
         }
         defaultWindowOrientationPending = isFused && !embeddedHasConf();
-        args = new String[0];
+        args = isFused ? exportedRendererArguments() : new String[0];
 
         if (checkCallingOrSelfPermission(Manifest.permission.VIBRATE)
                 == PackageManager.PERMISSION_GRANTED) {

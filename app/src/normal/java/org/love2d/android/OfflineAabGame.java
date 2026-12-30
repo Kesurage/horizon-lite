@@ -22,7 +22,7 @@ final class OfflineAabGame {
 
     static void writeUnsigned(File apk, File overlay, File love, OutputStream output,
                               OfflineApkIdentity identity, Map<String, byte[]> icons,
-                              int orientation, int permissions) throws IOException {
+                              int orientation, int permissions, int renderer) throws IOException {
         if (love == null || !love.isFile() || love.length() <= 0 || love.length() > 512L * 1024 * 1024)
             throw new IOException("Invalid LOVE archive size");
         OfflineGameApk.validateGame(love);
@@ -48,7 +48,7 @@ final class OfflineAabGame {
                 }
             }
             replacements.put(MANIFEST, OfflineAabManifest.rewrite(read(template, MANIFEST), identity,
-                    orientation, permissions, icons != null));
+                    orientation, permissions, icons != null, renderer));
             if (icons != null) {
                 Map<String, String> targets = iconPaths(read(template, "base/resources.pb"));
                 if (!icons.keySet().equals(targets.keySet())) throw new IOException("Invalid icon densities");

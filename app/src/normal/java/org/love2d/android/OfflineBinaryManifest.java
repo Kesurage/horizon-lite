@@ -23,6 +23,11 @@ final class OfflineBinaryManifest {
     static final int AUTOMATIC = -1;
     static final int HORIZONTAL = 6; // Android sensorLandscape
     static final int VERTICAL = 7; // Android sensorPortrait
+    // Exported-game renderer selection (application meta-data, patched by the exporter).
+    static final String RENDERER_METADATA = "org.love2d.android.EXPORT_RENDERER";
+    static final int RENDERER_OPENGL = 0;
+    static final int RENDERER_VULKAN = 1;
+    static final int RENDERER_AUTO = 2;
 
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
 
@@ -210,6 +215,55 @@ final class OfflineBinaryManifest {
                 || "android.permission.BLUETOOTH_ADVERTISE".equals(name)) return BLUETOOTH;
         if ("android.permission.RECORD_AUDIO".equals(name)) return MICROPHONE;
         return 0;
+    }
+
+    static boolean validRenderer(int renderer) {
+        return renderer == RENDERER_OPENGL || renderer == RENDERER_VULKAN
+                || renderer == RENDERER_AUTO;
+    }
+
+    /** Patch the predeclared application metadata, not the project's Lua files. */
+    static byte[] withRenderer(byte[] xml, int renderer) throws IOException {
+        if (!validRenderer(renderer)) throw new IOException("Invalid export renderer");
+        int pos = rendererValueOffset(xml);
+        byte[] result = xml.clone();
+        put32(result, pos + 8, -1); // Clear the raw value; the typed integer is authoritative.
+        put32(result, pos + 16, renderer);
+        return result;
+    }
+
+    static int readRenderer(byte[] xml) throws IOException {
+        return (int) u32(xml, rendererValueOffset(xml) + 16);
+    }
+
+    private static int rendererValueOffset(byte[] xml) throws IOException {
+        String[] pool = readStrings(xml);
+        chunkTypes(xml);
+        java.util.ArrayDeque<String> stack = new java.util.ArrayDeque<>();
+        int found = -1;
+        for (int at = 8; at < xml.length; at += (int) u32(xml, at + 4)) {
+            int type = u16(xml, at);
+            if (type == 0x0102) {
+                String element = elementName(xml, at, pool);
+                if (stack.size() == 2 && "application".equals(stack.peek())
+                        && "meta-data".equals(element)
+                        && RENDERER_METADATA.equals(stringAttribute(xml,
+                            androidAttribute(xml, at, pool, "name"), pool))) {
+                    int pos = androidAttribute(xml, at, pool, "value");
+                    if (found >= 0 || pos < 0 || (xml[pos + 15] & 255) != 0x10
+                            || !validRenderer((int) u32(xml, pos + 16))) {
+                        throw new IOException("Invalid export renderer metadata");
+                    }
+                    found = pos;
+                }
+                stack.push(element);
+            } else if (type == 0x0103) {
+                if (stack.isEmpty() || !elementName(xml, at, pool).equals(stack.pop()))
+                    throw new IOException("Unbalanced XML elements");
+            }
+        }
+        if (!stack.isEmpty() || found < 0) throw new IOException("Missing export renderer metadata");
+        return found;
     }
 
     private static int androidAttribute(byte[] xml, int at, String[] pool, String attribute)

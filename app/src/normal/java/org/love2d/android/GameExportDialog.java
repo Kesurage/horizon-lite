@@ -50,7 +50,7 @@ final class GameExportDialog {
 
     interface ExportAndroidListener {
         void onExport(String name, String packageName, String versionName,
-                      int versionCode, Uri icon, String architecture, int orientation, int permissions, boolean bundle);
+                      int versionCode, Uri icon, String architecture, int orientation, int permissions, int renderer, boolean bundle);
     }
 
     static final int REQUEST_ICON = 4103;
@@ -467,6 +467,21 @@ final class GameExportDialog {
         ListPopupWindow orientationPopup = addChoice(activity, body,
             R.string.cl_export_orientation, orientationLabels, selectedOrientation, null);
 
+        // v1.9.0 (upstream CodeLove 1.4 port): renderer for the exported game.
+        final int[] renderers = {OfflineBinaryManifest.RENDERER_OPENGL,
+            OfflineBinaryManifest.RENDERER_VULKAN, OfflineBinaryManifest.RENDERER_AUTO};
+        final String[] rendererLabels = {"OpenGL", "Vulkan",
+            activity.getString(R.string.cl_export_renderer_auto)};
+        final int[] selectedRenderer = {0};
+        int savedRenderer = prefs.getInt(key + "renderer", OfflineBinaryManifest.RENDERER_OPENGL);
+        for (int i = 0; i < renderers.length; i++) {
+            if (renderers[i] == savedRenderer) selectedRenderer[0] = i;
+        }
+        View rendererSpace = new View(activity);
+        body.addView(rendererSpace, new LinearLayout.LayoutParams(-1, dp(activity, 12)));
+        ListPopupWindow rendererPopup = addChoice(activity, body,
+            R.string.cl_export_renderer, rendererLabels, selectedRenderer, null);
+
         section(activity, body, activity.getString(R.string.cl_export_permissions), "shield");
         final int[] bits = {OfflineBinaryManifest.INTERNET, OfflineBinaryManifest.VIBRATE,
             OfflineBinaryManifest.BLUETOOTH, OfflineBinaryManifest.MICROPHONE};
@@ -481,7 +496,8 @@ final class GameExportDialog {
             SharedPreferences.Editor settings = prefs.edit();
             if (!bundle) settings.putString(key + "architecture", architectures[selectedArchitecture[0]]);
             settings.putInt(key + "orientation", orientations[selectedOrientation[0]])
-                .putInt(key + "permissions", permissionMask(checks, bits)).apply();
+                .putInt(key + "permissions", permissionMask(checks, bits))
+                .putInt(key + "renderer", renderers[selectedRenderer[0]]).apply();
         };
 
         divider(activity, body, 14, 6);
@@ -662,6 +678,7 @@ final class GameExportDialog {
             estimateWorker.interrupt();
             if (architecturePopup != null) architecturePopup.dismiss();
             orientationPopup.dismiss();
+            rendererPopup.dismiss();
             prefs.unregisterOnSharedPreferenceChangeListener(iconListener);
             if (decor != null && decor.getViewTreeObserver().isAlive()) {
                 decor.getViewTreeObserver().removeOnGlobalLayoutListener(resize);
@@ -715,7 +732,8 @@ final class GameExportDialog {
                 identityValue(version),
                 Integer.parseInt(identityValue(versionCode)),
                 iconString.isEmpty() ? null : Uri.parse(iconString), architectures[selectedArchitecture[0]],
-                orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle);
+                orientations[selectedOrientation[0]], permissionMask(checks, bits),
+                renderers[selectedRenderer[0]], bundle);
         });
     }
 

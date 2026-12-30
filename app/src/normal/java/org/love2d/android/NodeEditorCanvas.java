@@ -9,7 +9,9 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.os.SystemClock;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import java.util.List;
@@ -63,6 +65,12 @@ final class NodeEditorCanvas extends View {
     private boolean panning, connecting, moved, multiTouch, editingTap;
     private NodeGraph.Node drag;
     private NodeGraph.Annotation dragAnnotation;
+    // LuaNodeEditor-style creation: long-press (or double-tap) an empty spot
+    // of the canvas to open the node catalog right there.
+    private boolean longPressArmed, longPressFired;
+    private float longPressX, longPressY, lastEmptyTapX, lastEmptyTapY;
+    private long lastEmptyTapUp;
+    private final Runnable longPress;
     private List<NodeGraph.Node> dragMembers = java.util.Collections.emptyList();
 
     NodeEditorCanvas(Activity activity, NodeEditorView editor, NodeEditorPresentation ui) {
@@ -70,6 +78,14 @@ final class NodeEditorCanvas extends View {
         this.activity = activity;
         this.editor = editor;
         this.ui = ui;
+        longPress = () -> {
+            if (!longPressArmed) return;
+            longPressFired = true;
+            longPressArmed = false;
+            if (editor.currentGraph() == null) return;
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            openCatalogAt(worldX(longPressX), worldY(longPressY));
+        };
         pinch = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector detector) {
                 float next = Math.max(0.5f, Math.min(2.5f, zoom * detector.getScaleFactor()));
@@ -429,6 +445,29 @@ final class NodeEditorCanvas extends View {
         editor.refreshContent();
     }
 
+    private void cancelLongPressGesture() {
+        longPressArmed = false;
+        removeCallbacks(longPress);
+    }
+
+    /** Opens the full catalog; the chosen node lands where the user tapped. */
+    private void openCatalogAt(float worldX, float worldY) {
+        final float x = worldX, y = worldY;
+        post(() -> {
+            if (editor.currentGraph() == null || !editor.canOpenNodeDialog()) return;
+            editor.showCatalog(null, 0, x, y);
+        });
+    }
+
+    private void armLongPress(float x, float y) {
+        cancelLongPressGesture();
+        longPressArmed = true;
+        longPressFired = false;
+        longPressX = x;
+        longPressY = y;
+        postDelayed(longPress, 450);
+    }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (editor.currentGraph() == null || !editor.isLandscapeAvailable()) return false;
         pinch.onTouchEvent(e);
@@ -460,10 +499,12 @@ final class NodeEditorCanvas extends View {
                         if (dragAnnotation != null) dragMembers = editor.currentGraph().members(dragAnnotation);
                     }
                     panning = drag == null && dragAnnotation == null;
+                    if (drag == null && dragAnnotation == null && output == null) armLongPress(x, y);
                 }
                 editor.refreshContent();
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
+                cancelLongPressGesture();
                 multiTouch = true;
                 drag = pending = null;
                 dragAnnotation = null;
@@ -474,7 +515,10 @@ final class NodeEditorCanvas extends View {
             case MotionEvent.ACTION_MOVE:
                 if (!multiTouch && e.getPointerCount() == 1 && !pinch.isInProgress()) {
                     float dx = x - lastX, dy = y - lastY;
-                    if (Math.abs(x - startX) + Math.abs(y - startY) > ui.dp(4)) moved = true;
+                    if (Math.abs(x - startX) + Math.abs(y - startY) > ui.dp(4)) {
+                        moved = true;
+                        cancelLongPressGesture();
+                    }
                     if (!connecting && drag != null && moved) {
                         editor.currentGraph().move(drag, drag.x + dx / scale(), drag.y + dy / scale());
                         if (!editor.wasDirty() && editor.currentGraph().isDirty()) editor.updateSaveState();
@@ -490,6 +534,21 @@ final class NodeEditorCanvas extends View {
                 }
                 break;
             case MotionEvent.ACTION_UP:
+                cancelLongPressGesture();
+                if (!longPressFired && panning && !connecting && !moved && !multiTouch
+                        && drag == null && dragAnnotation == null) {
+                    long now = SystemClock.uptimeMillis();
+                    boolean doubleTap = now - lastEmptyTapUp < 350
+                            && Math.hypot(x - lastEmptyTapX, y - lastEmptyTapY) < ui.dp(48);
+                    lastEmptyTapUp = now;
+                    lastEmptyTapX = x;
+                    lastEmptyTapY = y;
+                    if (doubleTap) {
+                        lastEmptyTapUp = 0;
+                        openCatalogAt(worldX(x), worldY(y));
+                    }
+                }
+                longPressFired = false;
                 if (!connecting && editingTap && !moved && !multiTouch && drag != null) {
                     NodeGraph.Node node = drag;
                     int port = hitEditableParameter(node, worldX(x), worldY(y));
@@ -525,6 +584,7 @@ final class NodeEditorCanvas extends View {
                 editor.refreshContent();
                 break;
             case MotionEvent.ACTION_CANCEL:
+                cancelLongPressGesture();
                 drag = pending = null;
                 dragAnnotation = null;
                 dragMembers = java.util.Collections.emptyList();

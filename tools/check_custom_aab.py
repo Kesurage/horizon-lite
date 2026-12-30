@@ -18,6 +18,9 @@ def check(original, game, manifest, package, icon):
     assert app.attrib[NS + "label"] == "Bundle Test Café"
     assert (NS + "icon" in app.attrib) == icon
     assert (NS + "roundIcon" in app.attrib) == icon
+    renderer = [a for a in app.findall("meta-data")
+                if a.attrib[NS + "name"] == "org.love2d.android.EXPORT_RENDERER"]
+    assert len(renderer) == 1 and renderer[0].attrib[NS + "value"] == ("1" if icon else "0")
     activity = next(a for a in app.findall("activity") if a.attrib[NS + "name"] == "org.love2d.android.GameActivity")
     assert activity.attrib[NS + "screenOrientation"] in ("6", "sensorLandscape")
     provider = next(a for a in app.findall("provider") if a.attrib[NS + "name"] == "androidx.startup.InitializationProvider")

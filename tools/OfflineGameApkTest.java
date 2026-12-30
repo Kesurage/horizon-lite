@@ -322,7 +322,7 @@ public final class OfflineGameApkTest {
                     new File(args[1]), new File(args[2]), out);
             }
             System.out.println("Direct asset APK created: unsigned");
-        } else if (args.length == 7 && ("--repack-assets-identity".equals(args[0])
+        } else if ((args.length == 7 || args.length == 8) && ("--repack-assets-identity".equals(args[0])
                 || "--repack-assets-identity-icon".equals(args[0]))) {
             OfflineApkIdentity identity = OfflineApkIdentity.create(
                     args[4], "Fixture Test", args[5], Integer.parseInt(args[6]));
@@ -343,7 +343,9 @@ public final class OfflineGameApkTest {
             }
             try (FileOutputStream out = new FileOutputStream(args[3])) {
                 OfflineGameApk.writeUnsignedAssets(
-                        new File(args[1]), new File(args[2]), out, identity, icons);
+                        new File(args[1]), new File(args[2]), out, identity, icons, "universal",
+                        OfflineBinaryManifest.AUTOMATIC, OfflineBinaryManifest.ALL_PERMISSIONS,
+                        args.length == 8 ? Integer.valueOf(args[7]) : null);
             }
             try (ZipFile apk = new ZipFile(args[3])) {
                 ZipEntry manifest = apk.getEntry("AndroidManifest.xml");
@@ -354,6 +356,9 @@ public final class OfflineGameApkTest {
                 }
                 check(Arrays.asList(OfflineBinaryManifest.rootAttributes(xml))
                         .contains("package=" + identity.packageName), "Wrong package");
+                if (args.length == 8)
+                    check(OfflineBinaryManifest.readRenderer(xml) == Integer.parseInt(args[7]),
+                            "Wrong exported renderer");
                 check(Arrays.asList(OfflineBinaryManifest.rootAttributes(xml))
                         .contains("versionName=" + identity.versionName), "Wrong versionName");
                 check(Arrays.asList(OfflineBinaryManifest.rootAttributes(xml))

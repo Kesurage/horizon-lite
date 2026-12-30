@@ -593,4 +593,15 @@
     <string name="cl_node_help_toolbar">A barra edita o nó selecionado: parâmetros, duplicar, desconectar e excluir.</string>
     <string name="cl_node_help_save">SAVE grava o diagrama e o Lua gerado no projeto.</string>
     <string name="cl_node_help_close">FECHAR</string>
+    <string name="cl_node_starter_seeded">Você começou com um diagrama pequeno que funciona — toque em RUN e depois mude o que quiser ou adicione nós.</string>
+    <string name="cl_node_created">Criado %1$s com um diagrama inicial.</string>
+    <string name="cl_node_quick_start">OU TOQUE EM UM INICIADOR</string>
+    <string name="cl_node_help_press">Toque sem soltar ou duas vezes em um espaço vazio para adicionar um nó ali mesmo.</string>
+    <string name="cl_add_node_diagram_in">Diagrama de nós em %1$s</string>
+    <string name="cl_add_node_diagram_here">Diagrama de nós aqui</string>
+    <string name="cl_export_renderer">Renderizador gráfico</string>
+    <string name="cl_export_renderer_auto">Automático (conf.lua decide)</string>
+    <string name="cl_export_signing_material">Exportação interrompida: %1$s parece um arquivo de chave de assinatura. Mova-o para fora da pasta do projeto — chaves nunca devem ir dentro de um jogo.</string>
+    <string name="cl_physics_fixture">Corpo físico</string>
+    <string name="cl_physics_fixture_desc">Designe um corpo físico (caixa, círculo, polígono, segmento) e insira o Lua dele</string>
 </resources>

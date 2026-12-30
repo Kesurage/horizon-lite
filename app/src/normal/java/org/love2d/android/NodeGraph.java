@@ -784,6 +784,31 @@ final class NodeGraph {
         return copy;
     }
 
+    /**
+     * A tiny, runnable first diagram for a brand-new visual script, in the
+     * spirit of the sample files other node editors ship: two event chains
+     * (love.draw -> rectangle -> text, love.load -> print) so the canvas is
+     * never a blank void and RUN shows something on the very first try.
+     */
+    static NodeGraph starter() {
+        NodeGraph graph = new NodeGraph();
+        Node draw = graph.add(Kind.DRAW, 40f, 40f);
+        Node rectangle = graph.add(Kind.GRAPHICS_RECTANGLE, 236f, 40f);
+        Node message = graph.add(Kind.GRAPHICS_PRINT, 432f, 40f);
+        Node load = graph.add(Kind.LOAD, 40f, 220f);
+        Node hello = graph.add(Kind.PRINT, 236f, 220f);
+        if (draw == null || rectangle == null || message == null || load == null || hello == null) {
+            return new NodeGraph();
+        }
+        graph.connect(draw, rectangle);
+        graph.connect(rectangle, message);
+        graph.connect(load, hello);
+        graph.setInputText(message, 0, "Hello from the node editor");
+        graph.setText(hello, "Node diagram loaded");
+        graph.markSaved();
+        return graph;
+    }
+
     /** Returns the first compatible input of a new node, or -2 when unavailable.
      * -1 represents an execution input; data inputs use their actual index. */
     int newConnectionInput(Node source, int output, Kind kind) {

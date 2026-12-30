@@ -593,4 +593,15 @@
     <string name="cl_node_help_toolbar">La barra edits el nodo seleccionado: parámetros, duplicar, desconectar y borrar.</string>
     <string name="cl_node_help_save">SAVE guarda el diagrama y el Lua generado en el proyecto.</string>
     <string name="cl_node_help_close">CERRAR</string>
+    <string name="cl_node_starter_seeded">Empezaste con un diagrama pequeño que funciona: pulsa RUN y luego cambia lo que quieras o añade nodos.</string>
+    <string name="cl_node_created">Creado %1$s con un diagrama de inicio.</string>
+    <string name="cl_node_quick_start">O TOCA UN INICIO RÁPIDO</string>
+    <string name="cl_node_help_press">Mantén pulsado o toca dos veces un hueco vacío para añadir un nodo ahí mismo.</string>
+    <string name="cl_add_node_diagram_in">Diagrama de nodos en %1$s</string>
+    <string name="cl_add_node_diagram_here">Diagrama de nodos aquí</string>
+    <string name="cl_export_renderer">Renderizador gráfico</string>
+    <string name="cl_export_renderer_auto">Automático (lo decide conf.lua)</string>
+    <string name="cl_export_signing_material">Exportación detenida: %1$s parece un archivo de clave de firma. Sácalo de la carpeta del proyecto: las claves nunca deben ir dentro de un juego.</string>
+    <string name="cl_physics_fixture">Cuerpo físico</string>
+    <string name="cl_physics_fixture_desc">Diseña un cuerpo físico (caja, círculo, polígono, segmento) e inserta su Lua</string>
 </resources>

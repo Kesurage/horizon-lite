@@ -20,7 +20,8 @@ public final class OfflineAabGameCheck {
             OfflineAabGame.writeUnsigned(new File(args[0]), new File(args[1]), new File(args[2]), out,
                 OfflineApkIdentity.create(icons == null ? "org.example.bundledefault" : "org.example.bundlecustom",
                     "Bundle Test Café", "2.3.4", 123), icons, OfflineBinaryManifest.HORIZONTAL,
-                OfflineBinaryManifest.INTERNET | OfflineBinaryManifest.VIBRATE);
+                OfflineBinaryManifest.INTERNET | OfflineBinaryManifest.VIBRATE,
+                icons == null ? OfflineBinaryManifest.RENDERER_OPENGL : OfflineBinaryManifest.RENDERER_VULKAN);
         }
     }
 }

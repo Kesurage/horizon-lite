@@ -1357,6 +1357,23 @@ public final class Workspace {
                 if (activity instanceof EditorActivity) ((EditorActivity) activity).checkForUpdates();
             }));
 
+        // v1.9.0: the physics fixture window (roadmap "Physics editor").
+        content.addView(buildSettingsRow(
+            WorkspaceIconView.SETTINGS, activity.getString(R.string.cl_physics_fixture),
+            activity.getString(R.string.cl_physics_fixture_desc), v -> {
+                if (settingsDialog != null) settingsDialog.dismiss();
+                PhysicsFixtureEditor.show(activity, new PhysicsFixtureEditor.Sink() {
+                    @Override public boolean canInsert() {
+                        File open = editor.getFile();
+                        return open != null && !editor.isNodeMode()
+                            && open.getName().toLowerCase(Locale.ROOT).endsWith(".lua");
+                    }
+                    @Override public void insert(String lua) {
+                        editor.typeText("\n" + lua + "\n");
+                    }
+                });
+            }));
+
         // The public TODO list for the next major update (visual editor,
         // layout adjustments, lighting/physics work, ...).
         content.addView(buildSettingsRow(
@@ -3043,6 +3060,8 @@ public final class Workspace {
         actions.add(() -> newFile(folder));
         labels.add(activity.getString(R.string.cl_add_folder_in, folder.getName()));
         actions.add(() -> newFolder(folder));
+        labels.add(activity.getString(R.string.cl_add_node_diagram_in, folder.getName()));
+        actions.add(() -> newNodeDiagram(folder));
         labels.add(activity.getString(R.string.cl_change_main_folder));
         actions.add(this::addExistingProject);
         labels.add(activity.getString(R.string.cl_love_import));
@@ -3106,7 +3125,7 @@ public final class Workspace {
                         return;
                     }
                     GameExportPackage.prepare(activity, storage, name);
-                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle) -> {
+                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, renderer, bundle) -> {
                     if (disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -3122,10 +3141,10 @@ public final class Workspace {
                         java.lang.reflect.Method method = type.getDeclaredMethod(
                             "prepare", Activity.class, DirectSafStorage.class,
                             String.class, String.class, String.class, int.class, Uri.class, String.class,
-                            int.class, int.class, boolean.class);
+                            int.class, int.class, int.class, boolean.class);
                         method.setAccessible(true);
                         method.invoke(null, activity, storage, name, packageName,
-                            version, code, iconUri, architecture, orientation, permissions, bundle);
+                            version, code, iconUri, architecture, orientation, permissions, renderer, bundle);
                     } catch (ReflectiveOperationException e) {
                         Log.e(TAG, "Offline Android export handler unavailable", e);
                         CodeLoveNotice.error(activity, R.string.cl_locale_export_13);
@@ -3363,6 +3382,8 @@ public final class Workspace {
             actions.add(() -> newFile(file));
             labels.add(activity.getString(R.string.cl_add_folder_here));
             actions.add(() -> newFolder(file));
+            labels.add(activity.getString(R.string.cl_add_node_diagram_here));
+            actions.add(() -> newNodeDiagram(file));
             // Folder management: jump the workspace root into this folder so
             // the tree starts here without re-walking the SAF chain each time.
             if (!externalProjectRoot && activeProject != null && isInside(file, activeProject)) {
@@ -3642,6 +3663,47 @@ public final class Workspace {
                 expanded.add(folder.getAbsolutePath());
                 renderTree();
                 openInEditor(file);
+            });
+    }
+
+    /**
+     * v1.9.0: a visual script in one step — an empty .lua plus its diagram,
+     * opened straight on the node canvas (which seeds the starter flow).
+     */
+    private void newNodeDiagram(final File folder) {
+        ui.askText(activity.getString(R.string.cl_add_node_diagram_in, folder.getName()),
+            "", activity.getString(R.string.cl_create),
+            text -> {
+                String name = FileOps.withDefaultExtension(text);
+                if (activeSafStorage != null && activeSafStorage.contains(folder)) {
+                    return isSafeName(name) ? null : activity.getString(R.string.cl_invalid_file_name);
+                }
+                return FileOps.checkName(folder, name);
+            },
+            text -> {
+                String name = FileOps.withDefaultExtension(text);
+                File file;
+                if (activeSafStorage != null && activeSafStorage.contains(folder)) {
+                    try {
+                        file = activeSafStorage.createFile(folder, name).file;
+                    } catch (IOException e) {
+                        Log.w(TAG, "File operation failed", e);
+                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+                        return;
+                    }
+                } else {
+                    file = FileOps.createFile(folder, name);
+                }
+                if (file == null) {
+                    CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+                    return;
+                }
+                enterProjectOf(file);
+                expanded.add(folder.getAbsolutePath());
+                renderTree();
+                openInEditor(file);
+                // Land on the canvas, not in an empty text tab.
+                editor.openNodeMode();
             });
     }
 

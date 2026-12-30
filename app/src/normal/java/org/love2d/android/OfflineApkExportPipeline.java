@@ -27,7 +27,7 @@ final class OfflineApkExportPipeline {
             Context context, File gameLove, File destination,
             File gameKeyStore, char[] password, String alias,
             OfflineApkIdentity identity, Uri iconUri, String architecture,
-            int orientation, int permissions, Runnable onAssembly, Runnable onSigning)
+            int orientation, int permissions, int renderer, Runnable onAssembly, Runnable onSigning)
             throws IOException, GeneralSecurityException {
         if (context == null || gameLove == null || destination == null
                 || gameKeyStore == null || password == null || identity == null) {
@@ -38,15 +38,16 @@ final class OfflineApkExportPipeline {
         if (parent == null || !parent.isDirectory() || destination.exists()) {
             throw new IOException("Destination must be a new file in an existing directory");
         }
-        File unsigned = File.createTempFile("codelove-unsigned-", ".apk",
-                context.getCacheDir());
+        // Keep intermediates with the other private export files so the next
+        // export also reclaims leftovers from an interrupted app process.
+        File unsigned = File.createTempFile("codelove-unsigned-", ".apk", parent);
         try {
             if (onAssembly != null) onAssembly.run();
             // Direct assets are the preferred embedding format for LÖVE 11.4+.
             try (FileOutputStream output = new FileOutputStream(unsigned)) {
                 OfflineGameApk.writeUnsignedAssets(template, gameLove, output,
                         identity, iconUri == null ? null : OfflineApkIcon.fromDocument(context, iconUri), architecture,
-                        orientation, permissions);
+                        orientation, permissions, renderer);
             }
             try {
                 if (onSigning != null) onSigning.run();

@@ -141,6 +141,9 @@ android {
         }
         embed {
             dimension 'mode'
+            // Games exported from the bundled APK/AAB runtime must meet Play's
+            // target API requirement. Keep the editor's own target separate.
+            targetSdk 36
         }
         record {
             dimension 'recording'

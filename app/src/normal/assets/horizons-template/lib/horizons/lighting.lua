@@ -198,41 +198,104 @@ function lighting.drawLit(drawable, x, y, sx, sy, ox, oy)
 end
 
 -- ---------------------------------------------------------------------------
--- Soft fallback lights (generated radial-gradient Image, no shader needed)
--- for projects without the lighter plugin — including the web export.
+-- Soft lightmap: a screen-sized canvas holding the ambient darkness, with a
+-- soft hole erased around every visible light. Works with or without the
+-- lighter plugin (with it, the holes respect the shadow visibility polygons),
+-- and needs no shader — including the web export.
 -- ---------------------------------------------------------------------------
 
+-- White radial light (opaque centre, transparent rim) for the tint pass.
 local gradientImage
+-- Black radial "darkness" (transparent centre, opaque rim) for the holes.
+local holeImage
 
-local function makeGradient(size)
-	local data = love.image.newImageData(size, size)
-	local half = size / 2 - 0.5
-	for py = 0, size - 1 do
-		local dy = py - half
-		for px = 0, size - 1 do
-			local dx = px - half
-			local d = math.sqrt(dx * dx + dy * dy) / half
-			local a = d >= 1 and 0 or (1 - d) * (1 - d)
-			data:setPixel(px, py, 1, 1, 1, a)
-		end
-	end
-	return love.graphics.newImage(data)
+local function makeGradient(size, invert)
+        local data = love.image.newImageData(size, size)
+        local half = size / 2 - 0.5
+        for py = 0, size - 1 do
+                local dy = py - half
+                for px = 0, size - 1 do
+                        local dx = px - half
+                        local d = math.sqrt(dx * dx + dy * dy) / half
+                        local fall = d >= 1 and 0 or (1 - d) * (1 - d)
+                        local a = invert and (1 - fall) or fall
+                        if invert then
+                                data:setPixel(px, py, 0, 0, 0, a)
+                        else
+                                data:setPixel(px, py, 1, 1, 1, a)
+                        end
+                end
+        end
+        return love.graphics.newImage(data)
 end
 
-local function drawFallbackLights()
-	if lighting.lightCount == 0 then return end
-	if not gradientImage then gradientImage = makeGradient(64) end
-	local previousBlend = love.graphics.getBlendMode()
-	local r, g, b, a = love.graphics.getColor()
-	love.graphics.setBlendMode("add")
-	for _, light in pairs(lighting.lights) do
-		local radius = (light.radius or 180) * 2
-		love.graphics.setColor(light.r or 1, light.g or 1, light.b or 1, light.a or 1)
-		love.graphics.draw(gradientImage, light.x - radius / 2, light.y - radius / 2,
-			0, radius / 64, radius / 64)
-	end
-	love.graphics.setBlendMode(previousBlend)
-	love.graphics.setColor(r, g, b, a)
+local function ensureGradients()
+        if not gradientImage then gradientImage = makeGradient(64, false) end
+        if not holeImage then holeImage = makeGradient(64, true) end
+end
+
+local darknessCanvas, canvasWidth, canvasHeight
+
+local function darknessAlpha()
+        return math.max(0, math.min(1, 1 - (tonumber(lighting.preset.ambient) or 0.38)))
+end
+
+--- Renders the darkness layer into the lightmap canvas. The camera
+--- transform active when lighting.draw() was called stays in effect, so the
+--- holes land where the lights are on screen; the transform is restored.
+local function renderDarkness()
+        local dpi = love.graphics.getDPIScale and love.graphics.getDPIScale() or 1
+        local w, h = love.graphics.getWidth(), love.graphics.getHeight()
+        local pw = math.max(1, math.floor(w * dpi + 0.5))
+        local ph = math.max(1, math.floor(h * dpi + 0.5))
+        if not darknessCanvas or canvasWidth ~= pw or canvasHeight ~= ph then
+                darknessCanvas = love.graphics.newCanvas(pw, ph)
+                canvasWidth, canvasHeight = pw, ph
+        end
+        love.graphics.setCanvas(darknessCanvas)
+        love.graphics.push()
+        -- The canvas is addressed in pixels; keep the camera in logical units.
+        love.graphics.scale(dpi, dpi)
+        love.graphics.clear(0, 0, 0, darknessAlpha())
+        love.graphics.setBlendMode("replace", "alphamultiply")
+        love.graphics.setColor(1, 1, 1, 1)
+        if lighting.world then
+                -- Lighter draws each light's gradient inside its shadow
+                -- visibility polygon; swap in the darkness gradient so the
+                -- polygon becomes a hole in the ambient layer.
+                local swapped = {}
+                for _, handle in ipairs(lighting.world.lights) do
+                        swapped[#swapped + 1] = { handle = handle, image = handle.gradientImage,
+                                r = handle.r, g = handle.g, b = handle.b, a = handle.a }
+                        handle.gradientImage, handle.r, handle.g, handle.b, handle.a = holeImage, 1, 1, 1, 1
+                end
+                lighting.world:drawLights()
+                for _, saved in ipairs(swapped) do
+                        local handle = saved.handle
+                        handle.gradientImage, handle.r, handle.g, handle.b, handle.a =
+                                saved.image, saved.r, saved.g, saved.b, saved.a
+                end
+        else
+                for _, light in pairs(lighting.lights) do
+                        local radius = (light.radius or 180) * 2
+                        love.graphics.draw(holeImage, light.x - radius / 2, light.y - radius / 2,
+                                0, radius / 64, radius / 64)
+                end
+        end
+        love.graphics.pop()
+        love.graphics.setCanvas()
+        return darknessCanvas, dpi
+end
+
+--- Adds a soft colour tint over the lit areas (the glow of coloured lights).
+local function drawTint()
+        love.graphics.setBlendMode("add", "alphamultiply")
+        for _, light in pairs(lighting.lights) do
+                local radius = (light.radius or 180) * 2
+                love.graphics.setColor(light.r or 1, light.g or 1, light.b or 1, (light.a or 1) * 0.25)
+                love.graphics.draw(gradientImage, light.x - radius / 2, light.y - radius / 2,
+                        0, radius / 64, radius / 64)
+        end
 end
 
 -- ---------------------------------------------------------------------------
@@ -334,20 +397,35 @@ function lighting.update(dt)
 	end
 end
 
---- Draws the ambient darkness and the near lights. Call after the world,
---- with the same camera transform active that drew the world.
+--- Draws the ambient darkness with a soft, shadowed hole around every near
+--- light, then a faint tint of the light colours. Call after the world, with
+--- the same camera transform active that drew the world.
 function lighting.draw()
-	-- ambient darkness: cheaper than any shader and works without plugins
-	local r, g, b = lighting.ambientColor[1], lighting.ambientColor[2], lighting.ambientColor[3]
-	love.graphics.setColor(r, g, b, lighting.preset.ambient)
-	love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
-	love.graphics.setColor(1, 1, 1, 1)
-	if lighting.world then
-		lighting.world:drawLights()
-	else
-		-- No shadow plugin: soft radial lights still make the scene readable.
-		drawFallbackLights()
-	end
+        if lighting.lightCount == 0 then return end
+        local r, g, b, a = love.graphics.getColor()
+        local blend, blendAlpha = love.graphics.getBlendMode()
+        local lineW = love.graphics.getLineWidth()
+        ensureGradients()
+        if love.graphics.getCanvas() == nil and love.graphics.newCanvas and darknessAlpha() > 0 then
+                local canvas, dpi = renderDarkness()
+                -- Screen space: the darkness must cover the whole screen
+                -- whatever the camera does, and the camera must survive.
+                love.graphics.push()
+                love.graphics.origin()
+                love.graphics.setColor(1, 1, 1, 1)
+                love.graphics.setBlendMode("alpha", "alphamultiply")
+                love.graphics.draw(canvas, 0, 0, 0, 1 / dpi, 1 / dpi)
+                love.graphics.pop()
+        else
+                -- Rendering inside another canvas (post-processing): keep the
+                -- simple composite that works in any target.
+                love.graphics.setColor(0, 0, 0, darknessAlpha())
+                love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
+        end
+        drawTint()
+        love.graphics.setColor(r, g, b, a)
+        love.graphics.setBlendMode(blend, blendAlpha)
+        love.graphics.setLineWidth(lineW)
 end
 
 return lighting

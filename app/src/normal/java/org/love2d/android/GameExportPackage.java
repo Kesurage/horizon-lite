@@ -86,9 +86,15 @@ final class GameExportPackage {
             } catch (IOException | RuntimeException e) {
                 if (temp != null) temp.delete();
                 Log.w(TAG, "Failed to prepare LOVE archive", e);
+                final Exception failure = e;
                 activity.runOnUiThread(() -> {
                     finish(activity, null);
                     if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        if (failure instanceof GameExportArchive.SigningMaterialException) {
+                            CodeLoveNotice.error(activity, activity.getString(R.string.cl_export_signing_material,
+                                    ((GameExportArchive.SigningMaterialException) failure).filename));
+                            return;
+                        }
                         CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
                     }
                 });

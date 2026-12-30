@@ -599,4 +599,15 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_node_help_toolbar">The toolbar edits the selected node: parameters, duplicate, disconnect and delete.</string>
     <string name="cl_node_help_save">SAVE writes the diagram and its generated Lua into the project.</string>
     <string name="cl_node_help_close">CLOSE</string>
+    <string name="cl_node_starter_seeded">Started with a tiny working diagram — press RUN, then change anything or add nodes.</string>
+    <string name="cl_node_created">Created %1$s with a starter diagram.</string>
+    <string name="cl_node_quick_start">OR TAP A STARTER</string>
+    <string name="cl_node_help_press">Long-press or double-tap an empty spot to add a node right there.</string>
+    <string name="cl_add_node_diagram_in">Node diagram in %1$s</string>
+    <string name="cl_add_node_diagram_here">Node diagram here</string>
+    <string name="cl_export_renderer">Graphics renderer</string>
+    <string name="cl_export_renderer_auto">Automatic (conf.lua decides)</string>
+    <string name="cl_export_signing_material">Export stopped: %1$s looks like a signing-key file. Move it out of the project folder — keys must never ship inside a game.</string>
+    <string name="cl_physics_fixture">Physics fixture</string>
+    <string name="cl_physics_fixture_desc">Design a physics body (box, circle, polygon, segment) and insert its Lua</string>
 </resources>

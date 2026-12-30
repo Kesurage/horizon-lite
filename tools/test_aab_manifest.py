@@ -89,14 +89,16 @@ def children(node, name):
     return [x for x in values(one(node, 1), 5) if one(one(x, 1), 3).decode() == name]
 
 
-def fixture():
+def fixture(renderer_count=1, renderer_value=0):
     perms = [element("uses-permission", [attr("name", "android.permission." + n)])
              for n in ("INTERNET", "VIBRATE", "BLUETOOTH", "RECORD_AUDIO", "WAKE_LOCK")]
     perms += [element(t, [attr("name", OLD + SUFFIX)]) for t in ("permission", "uses-permission")]
     app = element("application", [attr("label", "Template"), attr("icon", "@drawable/game_launcher"),
                                   attr("roundIcon", "@drawable/game_launcher")],
                   [element("activity", [attr("name", "org.love2d.android.GameActivity"), attr("screenOrientation", -1)]),
-                   element("provider", [attr("name", "androidx.startup.InitializationProvider"), attr("authorities", OLD + ".androidx-startup")])])
+                   element("provider", [attr("name", "androidx.startup.InitializationProvider"), attr("authorities", OLD + ".androidx-startup")])]
+                  + [element("meta-data", [attr("name", "org.love2d.android.EXPORT_RENDERER"),
+                                            attr("value", renderer_value)])] * renderer_count)
     return element("manifest", [attr("package", OLD, ""), attr("versionCode", 1), attr("versionName", "1.0")], perms + [app])
 
 
@@ -113,12 +115,12 @@ class ManifestTest(unittest.TestCase):
                         *[str(base / (n + ".java")) for n in ("OfflineAabManifest", "OfflineApkIdentity", "OfflineBinaryManifest")],
                         str(test)], check=True)
 
-    def rewrite(self, data, orientation, permissions, icon, success=True):
+    def rewrite(self, data, orientation, permissions, icon, success=True, renderer=0):
         source, output = self.root / "source.pb", self.root / "output.pb"
         source.write_bytes(data)
         output.unlink(missing_ok=True)
         p = subprocess.run(["java", "-cp", str(self.root), "org.love2d.android.OfflineAabManifestCheck",
-                            str(source), str(output), str(orientation), str(permissions), str(icon).lower()],
+                            str(source), str(output), str(orientation), str(permissions), str(icon).lower(), str(renderer)],
                            capture_output=True)
         self.assertEqual(p.returncode == 0, success, p.stderr.decode())
         return output.read_bytes() if success else None
@@ -145,6 +147,24 @@ class ManifestTest(unittest.TestCase):
                     self.assertEqual(one(one(one(attrs(game)["screenOrientation"], 6), 7), 6), orientation & ((1 << 64) - 1))
                     self.assertEqual(compiled_string(attrs(children(app, "provider")[0])["authorities"]), NEW + ".androidx-startup")
                     self.assertEqual(one(one(node, 1), 99), b"unknown")
+
+    def test_renderers(self):
+        for renderer in (0, 1, 2):
+            with self.subTest(renderer=renderer):
+                node = self.rewrite(fixture(), 6, 3, True, renderer=renderer)
+                app = children(node, "application")[0]
+                metadata = children(app, "meta-data")
+                self.assertEqual(len(metadata), 1)
+                self.assertEqual(text(attrs(metadata[0])["name"]), "org.love2d.android.EXPORT_RENDERER")
+                value = attrs(metadata[0])["value"]
+                self.assertEqual(text(value), str(renderer))
+                self.assertEqual(one(one(one(value, 6), 7), 6), renderer)
+        for bad in (-1, 3):
+            self.rewrite(fixture(), 6, 3, True, False, renderer=bad)
+        for count in (0, 2):
+            self.rewrite(fixture(count), 6, 3, True, False)
+        for bad in ("opengl", 3):
+            self.rewrite(fixture(renderer_value=bad), 6, 3, True, False)
 
     def test_invalid_input(self):
         self.rewrite(b"\x0a\xff", -1, 15, True, False)

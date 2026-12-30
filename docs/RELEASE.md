@@ -1,5 +1,57 @@
 # Release notes & signing
 
+## v1.9.0 (node editor that leads somewhere, lightmap lighting, physics fixes, upstream export ports)
+
+- WHY THERE WAS NO v1.8.0 — the v1.8.0 commit never produced an APK: CI
+  rejected two invalid casts in CodeEditor (`ProjectStorage` is not a
+  `DirectSafStorage`). Everything v1.8.0 promised ships in this release.
+- NODE EDITOR — the "no scene, no button, nothing opens" report, fixed the
+  LuaNodeEditor way (that editor's right-click-to-create and node library
+  were the reference):
+  - NODES with nothing open no longer asks questions: it reopens the diagram
+    you used last in this project, else any existing diagram, else it creates
+    `untitled-nodes.lua` and lands on the canvas.
+  - A brand-new visual script is never a blank void: it starts from a tiny
+    runnable example (love.draw -> rectangle -> text, love.load -> print).
+    Press RUN, see something, then change anything or delete the nodes.
+  - Long-press or double-tap an empty spot of the canvas to open the node
+    catalog; the chosen node lands where your finger was.
+  - The empty canvas shows one-tap starters (love.draw / love.load /
+    love.update / rectangle / text / print / if / variable) next to ADD NODE.
+  - The toolbar's + control is labelled ADD; the + menu in the file drawer
+    has a "Node diagram" entry that creates the script and opens the canvas
+    in one step; `.node` files keep routing to the canvas.
+- TERMINAL FILTER — it was real, not a placeholder, but it hid the fact that
+  it was active. The header now reads "12/48 lines" while filtering, terms
+  are AND-ed, and `!word` excludes lines (`error !warning`).
+- LIGHTING 2.1 — `lighting.draw()` was compositing coloured discs over the
+  scene. It now renders the ambient darkness on a screen-sized canvas and
+  erases a soft, shadow-aware hole around every light (with the lighter
+  plugin the holes follow the visibility polygons; without it, soft radial
+  holes), then adds a faint tint of the light colours. No shader needed.
+- PHYSICS — lib/horizons/physics.lua fixes: builders return a rig (call
+  `crate:getX()` or `crate.body:getPosition()`), collision categories use
+  the right Box2D bits and the default mask collides with everything (it
+  was colliding with nothing), joints and setSprite accept rigs. New
+  Physics Fixture window (Settings-free: body type, box/circle/polygon/
+  segment, material, live preview, COPY or INSERT the Lua).
+- WORKSHOP — UPDATES button: checks every plugin's GitHub releases/tags on
+  a background thread and lists what is newer than the vendored copy, with
+  the repo one tap away. Rate limits are reported, never crash.
+- UPSTREAM CodeLove (checked again 2026-12-30; main is still 1.4.0, the
+  1.5 branch is Pixel Editor + node editor additions): ported the renderer
+  selection for exported games (OpenGL / Vulkan / automatic, written into
+  the APK and AAB manifests), the export archive safety (signing-key
+  containers such as .jks/.p12 stop the export with a clear message; the
+  `.codelove` editor folder and old .apk/.aab/.love files are no longer
+  packaged into games), exported games target API 36, unsigned APK
+  intermediates live in the export staging folder (old cache-root leftovers
+  are cleaned), and external .love games close when hidden.
+- LOCAL COMPILE GATE — this release was compiled locally against the real
+  Android SDK before pushing (the v1.8.0 compile error would have been
+  caught). The Lua template libraries pass a headless Lua 5.1 smoke test
+  (lighting call order/state restoration, physics rig/filter semantics).
+
 ## v1.8.0 (NODES always opens, Lighting 2.0, physics library, live Lua diagnostics)
 
 - NODES ENTRY POINTS — the "still doesn't work" report was three separate

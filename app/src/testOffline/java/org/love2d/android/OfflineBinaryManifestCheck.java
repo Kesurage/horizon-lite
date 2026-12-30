@@ -6,6 +6,9 @@ import java.nio.charset.StandardCharsets;
 /** Minimal valid UTF-8 Android binary XML string-pool fixture. */
 public final class OfflineBinaryManifestCheck {
     public static void main(String[] args) throws Exception {
+        checkRenderers(rendererFixture(1));
+        rejectRenderer(rendererFixture(0), 0);
+        rejectRenderer(rendererFixture(2), 0);
         byte[] valid = fixture("game");
         String[] strings = OfflineBinaryManifest.readStrings(valid);
         if (strings.length != 1 || !"game".equals(strings[0])) {
@@ -54,6 +57,9 @@ public final class OfflineBinaryManifestCheck {
                     real = output.toByteArray();
                 }
                 checkGameOptions(real);
+                if (OfflineBinaryManifest.readRenderer(real) != OfflineBinaryManifest.RENDERER_OPENGL)
+                    throw new AssertionError("Template must default to OpenGL");
+                checkRenderers(real);
                 checkReceiverPermission(real);
                 int[] chunks = OfflineBinaryManifest.chunkTypes(real);
                 if (chunks.length < 2) {
@@ -282,6 +288,84 @@ public final class OfflineBinaryManifestCheck {
             return;
         }
         throw new AssertionError("Malformed binary XML accepted");
+    }
+
+    private static void checkRenderers(byte[] xml) throws Exception {
+        for (int renderer : new int[]{0, 1, 2}) {
+            byte[] updated = OfflineBinaryManifest.withRenderer(xml, renderer);
+            if (OfflineBinaryManifest.readRenderer(updated) != renderer
+                    || updated.length != xml.length
+                    || !java.util.Arrays.equals(OfflineBinaryManifest.chunkTypes(updated),
+                                               OfflineBinaryManifest.chunkTypes(xml)))
+                throw new AssertionError("Renderer metadata rewrite failed");
+            if (!java.util.Arrays.equals(updated, OfflineBinaryManifest.withRenderer(updated, renderer)))
+                throw new AssertionError("Renderer rewrite must be deterministic");
+        }
+        rejectRenderer(xml, -1);
+        rejectRenderer(xml, 3);
+    }
+
+    private static void rejectRenderer(byte[] xml, int renderer) throws Exception {
+        try {
+            OfflineBinaryManifest.withRenderer(xml, renderer);
+            throw new AssertionError("Invalid renderer setting or template accepted");
+        } catch (IOException expected) {}
+    }
+
+    /** Minimal binary XML document with application-level integer metadata. */
+    private static byte[] rendererFixture(int metadataCount) throws Exception {
+        String[] strings = {"manifest", "application", "meta-data",
+            "http://schemas.android.com/apk/res/android", "name", "value",
+            "org.love2d.android.EXPORT_RENDERER"};
+        java.io.ByteArrayOutputStream values = new java.io.ByteArrayOutputStream();
+        int[] offsets = new int[strings.length];
+        for (int i = 0; i < strings.length; i++) {
+            byte[] text = strings[i].getBytes(StandardCharsets.UTF_8);
+            offsets[i] = values.size();
+            values.write(strings[i].length());
+            values.write(text.length);
+            values.write(text);
+            values.write(0);
+        }
+        int start = 28 + strings.length * 4;
+        int poolSize = (start + values.size() + 3) & ~3;
+        byte[] pool = new byte[poolSize];
+        put16(pool, 0, 1); put16(pool, 2, 28); put32(pool, 4, poolSize);
+        put32(pool, 8, strings.length); put32(pool, 16, 0x100); put32(pool, 20, start);
+        for (int i = 0; i < offsets.length; i++) put32(pool, 28 + i * 4, offsets[i]);
+        System.arraycopy(values.toByteArray(), 0, pool, start, values.size());
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        body.write(pool);
+        body.write(startElement(0, false)); body.write(startElement(1, false));
+        for (int i = 0; i < metadataCount; i++) {
+            body.write(startElement(2, true)); body.write(endElement(2));
+        }
+        body.write(endElement(1)); body.write(endElement(0));
+        byte[] xml = new byte[8 + body.size()];
+        put16(xml, 0, 3); put16(xml, 2, 8); put32(xml, 4, xml.length);
+        System.arraycopy(body.toByteArray(), 0, xml, 8, body.size());
+        return xml;
+    }
+
+    private static byte[] startElement(int tag, boolean metadata) {
+        byte[] element = new byte[metadata ? 76 : 36];
+        put16(element, 0, 0x0102); put16(element, 2, 16); put32(element, 4, element.length);
+        put32(element, 12, -1); put32(element, 16, -1); put32(element, 20, tag);
+        put16(element, 24, 20); put16(element, 26, 20); put16(element, 28, metadata ? 2 : 0);
+        if (metadata) {
+            put32(element, 36, 3); put32(element, 40, 4); put32(element, 44, 6);
+            put16(element, 48, 8); element[51] = 3; put32(element, 52, 6);
+            put32(element, 56, 3); put32(element, 60, 5); put32(element, 64, -1);
+            put16(element, 68, 8); element[71] = 0x10; put32(element, 72, 0);
+        }
+        return element;
+    }
+
+    private static byte[] endElement(int tag) {
+        byte[] element = new byte[24];
+        put16(element, 0, 0x0103); put16(element, 2, 16); put32(element, 4, element.length);
+        put32(element, 12, -1); put32(element, 16, -1); put32(element, 20, tag);
+        return element;
     }
 
     private static byte[] fixture(String value) {

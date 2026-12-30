@@ -24,8 +24,9 @@ final class OfflineAabManifest {
     private OfflineAabManifest() {}
 
     static byte[] rewrite(byte[] manifest, OfflineApkIdentity identity, int orientation,
-                          int permissions, boolean customIcon) throws IOException {
+                          int permissions, boolean customIcon, int renderer) throws IOException {
         if (identity == null || !OfflineBinaryManifest.validGameOptions(orientation, permissions)
+                || !OfflineBinaryManifest.validRenderer(renderer)
                 || identity.versionCode > 2100000000) throw new IOException("Invalid AAB identity or settings");
         Message root = Message.parse(manifest);
         Message element = root.message(1);
@@ -34,7 +35,7 @@ final class OfflineAabManifest {
         setString(element, "", "package", identity.packageName);
         setString(element, ANDROID, "versionName", identity.versionName);
         setInteger(element, "versionCode", identity.versionCode, Integer.toString(identity.versionCode));
-        int seen = 0, applications = 0, declarations = 0, uses = 0, providers = 0, activities = 0;
+        int seen = 0, applications = 0, declarations = 0, uses = 0, providers = 0, activities = 0, renderers = 0;
         for (Iterator<Field> it = element.fields.iterator(); it.hasNext();) {
             Field field = it.next();
             if (field.number != 5) continue;
@@ -76,6 +77,17 @@ final class OfflineAabManifest {
                         setInteger(component, "screenOrientation", orientation,
                             orientation == OfflineBinaryManifest.HORIZONTAL ? "sensorLandscape"
                             : orientation == OfflineBinaryManifest.VERTICAL ? "sensorPortrait" : "unspecified");
+                    } else if ("meta-data".equals(type)
+                            && OfflineBinaryManifest.RENDERER_METADATA.equals(name)) {
+                        renderers++;
+                        Field value = attribute(component, ANDROID, "value");
+                        if (value == null) throw new IOException("Missing export renderer metadata");
+                        Message primitive = value.message().message(6).message(7);
+                        long previous = primitive.number(6);
+                        if (primitive.one(6) == null || previous != (int) previous
+                                || !OfflineBinaryManifest.validRenderer((int) previous))
+                            throw new IOException("Invalid export renderer metadata");
+                        setInteger(component, "value", renderer, Integer.toString(renderer));
                     } else if ("provider".equals(type) && STARTUP.equals(name)) {
                         providers++;
                         if (!(TEMPLATE + ".androidx-startup").equals(attributeValue(component, ANDROID, "authorities")))
@@ -90,7 +102,7 @@ final class OfflineAabManifest {
             field.replace(child.bytes());
         }
         if (applications != 1 || activities != 1 || declarations != 1 || uses != 1
-                || providers != 1 || (seen & permissions) != permissions)
+                || providers != 1 || renderers != 1 || (seen & permissions) != permissions)
             throw new IOException("Incomplete AAB template manifest");
         root.setBytes(1, element.bytes());
         return root.bytes();

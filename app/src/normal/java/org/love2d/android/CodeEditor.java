@@ -140,6 +140,7 @@ final class CodeEditor {
     private android.view.View consoleInputRow;
     private TextView consoleFilterButton;
     private android.widget.EditText consoleFilter;
+    private boolean consoleFilterActive;
     private TextView consoleCount;
     private final java.util.ArrayDeque<String> consoleHistory = new java.util.ArrayDeque<>();
     private int consoleHistoryIndex;
@@ -625,7 +626,7 @@ final class CodeEditor {
         filterRow.setGravity(Gravity.CENTER_VERTICAL);
         filterRow.setPadding(dp(10), dp(2), dp(6), dp(2));
         consoleFilter = new android.widget.EditText(activity);
-        consoleFilter.setHint("filter output");
+        consoleFilter.setHint("filter output — words to keep, !word to hide");
         consoleFilter.setTextSize(11);
         consoleFilter.setTextColor(Workspace.COLOR_TEXT);
         consoleFilter.setHintTextColor(Workspace.COLOR_MUTED);
@@ -711,25 +712,40 @@ final class CodeEditor {
         }
     }
 
-    /** Hides console lines that do not contain the filter text. */
+    /**
+     * Hides console lines that do not match the filter. Terms are
+     * space-separated and all must appear (case-insensitive); a term written
+     * as {@code !word} must NOT appear, so {@code error !warning} shows the
+     * error lines without warnings. The header count reads "12/48 lines"
+     * while a filter is active, so the filtered state is never a dead box.
+     */
     private void applyConsoleFilter() {
         if (consoleLogs == null || consoleFilter == null) return;
-        String needle = consoleFilter.getText().toString().trim().toLowerCase(Locale.ROOT);
-        if (needle.isEmpty()) {
-            // Fast path: no filter means every line is visible. Walking all
-            // children on every append wasted layout time during long runs.
-            for (int i = 0; i < consoleLogs.getChildCount(); i++) {
-                View line = consoleLogs.getChildAt(i);
-                if (line.getVisibility() != View.VISIBLE) line.setVisibility(View.VISIBLE);
-            }
-            return;
-        }
+        String raw = consoleFilter.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String[] terms = raw.isEmpty() ? new String[0] : raw.split("\\s+");
+        boolean filtering = terms.length > 0;
+        if (!filtering && !consoleFilterActive) return;
+        consoleFilterActive = filtering;
+        int visible = 0, total = 0;
         for (int i = 0; i < consoleLogs.getChildCount(); i++) {
             View line = consoleLogs.getChildAt(i);
             if (!(line instanceof TextView)) continue;
-            String text = ((TextView) line).getText().toString().toLowerCase(Locale.ROOT);
-            line.setVisibility(text.contains(needle) ? View.VISIBLE : View.GONE);
+            total++;
+            boolean show = true;
+            if (filtering) {
+                String text = ((TextView) line).getText().toString().toLowerCase(Locale.ROOT);
+                for (String term : terms) {
+                    boolean exclude = term.startsWith("!");
+                    String needle = exclude ? term.substring(1) : term;
+                    boolean hit = !needle.isEmpty() && text.contains(needle);
+                    if (exclude ? hit : !hit) { show = false; break; }
+                }
+            }
+            if (show) visible++;
+            if ((line.getVisibility() == View.VISIBLE) != show) line.setVisibility(show ? View.VISIBLE : View.GONE);
         }
+        if (consoleCount != null)
+            consoleCount.setText(filtering ? visible + "/" + total + " lines" : total + " lines");
     }
 
     /** Clears the console buffer (Source console: `clear`). */
@@ -858,7 +874,9 @@ final class CodeEditor {
     }
 
     private void updateConsoleCount() {
-        if (consoleCount != null) {
+        if (consoleFilterActive) {
+            applyConsoleFilter();
+        } else if (consoleCount != null) {
             consoleCount.setText(consoleLogs.getChildCount() + " lines");
         }
     }
@@ -2048,15 +2066,22 @@ final class CodeEditor {
 
     boolean isNodeMode() { return nodeMode; }
 
+    /** Workspace entry (the "Node diagram" menu item): land on the canvas. */
+    void openNodeMode() {
+        if (!nodeMode) toggleNodeMode();
+    }
+
     /** Switches between the text editor and the node canvas for this file. */
     void toggleNodeMode() {
         if (nodeEditor == null) return;
         if (!nodeMode) {
             ProjectStorage storage = nodeStorageSource == null ? null : nodeStorageSource.storage();
             if (file == null) {
-                // NODES with nothing open must still lead somewhere: offer a
-                // fresh node script instead of the v1.7.1 "open a Lua file" dead end.
-                if (storage != null) offerNewNodeScript(storage);
+                // NODES with nothing open must still lead somewhere: reopen
+                // the last diagram (or any existing one) and, failing that,
+                // create a fresh node script right away — no dead end, no
+                // "open a Lua file" notice.
+                if (storage != null) openNodeHome(storage);
                 else CodeLoveNotice.show(activity, R.string.cl_node_need_project);
                 return;
             }
@@ -2086,6 +2111,7 @@ final class CodeEditor {
                     }
                 }
                 String existing = storage.readNodeMetadata(file);
+                boolean seeded = false;
                 if (existing == null) {
                     // A diagram may only be created for a file that is still
                     // empty; otherwise the generated code would fight the
@@ -2095,12 +2121,10 @@ final class CodeEditor {
                         offerNewNodeFile(storage);
                         return;
                     }
-                    File metadata = storage.nodeMetadata(file, false, true);
-                    if (metadata == null || !storage.writeText(metadata,
-                            NodeGraphStore.encode(new NodeGraph()))) {
-                        CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
-                        return;
-                    }
+                    // A brand-new visual script starts from the runnable
+                    // starter diagram (two event chains) — never a blank void.
+                    seedNewDiagram(storage, file);
+                    seeded = true;
                 }
                 EditorRecoveryStore.Target target = storage.recoveryTarget(file);
                 nodeStorage = storage;
@@ -2110,6 +2134,8 @@ final class CodeEditor {
                 nodeEditor.setVisibility(View.VISIBLE);
                 nodeEditor.requestFocus();
                 nodeEditor.maybeShowGuide();
+                rememberNodeScript(storage, file);
+                if (seeded) CodeLoveNotice.success(activity, R.string.cl_node_starter_seeded);
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Cannot open node editor", error);
                 CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
@@ -2165,6 +2191,8 @@ final class CodeEditor {
         String name = nodeFile.getName();
         String base = name.substring(0, name.length() - ".node".length());
         if (!base.toLowerCase(Locale.ROOT).endsWith(".lua")) base = base + ".lua";
+        final String scriptName = base;
+        final File scriptParent = parent;
         File bound = new File(parent, base);
         try {
             storage.list(parent);
@@ -2178,9 +2206,9 @@ final class CodeEditor {
         if (!exists) {
             CodeLoveModal.confirm(activity,
                 activity.getString(R.string.cl_node_open_diagram_title),
-                activity.getString(R.string.cl_node_open_diagram_message, base),
+                activity.getString(R.string.cl_node_open_diagram_message, scriptName),
                 activity.getString(R.string.cl_node_open_diagram_create),
-                () -> createBoundLuaAndOpen(storage, parent, base, nodeFile), null);
+                () -> createBoundLuaAndOpen(storage, scriptParent, scriptName, nodeFile), null);
             return;
         }
         if (!open(bound)) {
@@ -2195,7 +2223,11 @@ final class CodeEditor {
     private void createBoundLuaAndOpen(ProjectStorage storage, File parent, String base, File nodeFile) {
         try {
             storage.createNodeFile(parent, base);
-            if (storage instanceof DirectSafStorage) ((DirectSafStorage) storage).list(parent);
+            // The editor reads through its own tab storage (a DirectSafStorage
+            // for SAF projects): make it learn the new document before open().
+            // v1.8.0 cast the ProjectStorage here — the two classes are
+            // siblings, so CI rejected it and the build never shipped.
+            if (this.storage instanceof DirectSafStorage) ((DirectSafStorage) this.storage).list(parent);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot create node script", error);
             CodeLoveNotice.error(activity, R.string.cl_node_create_failed);
@@ -2230,20 +2262,107 @@ final class CodeEditor {
         }
     }
 
-    /** NODES with no file open: create a fresh visual script in the project root. */
-    private void offerNewNodeScript(ProjectStorage storage) {
+    /**
+     * NODES with no file open: reopen the diagram used last in this project,
+     * else any existing diagram, else create a fresh visual script (starter
+     * diagram included) in the project root and open the canvas on it.
+     */
+    private void openNodeHome(ProjectStorage storage) {
         File root = storage.root();
         if (root == null) {
             CodeLoveNotice.show(activity, R.string.cl_node_need_project);
             return;
         }
-        CodeLoveModal.confirm(activity,
-            activity.getString(R.string.cl_node_create_script_title),
-            activity.getString(R.string.cl_node_create_script_message),
-            activity.getString(R.string.cl_node_create_script_action),
-            () -> createScriptAndOpen(storage, root), null);
+        File last = rememberedNodeScript(storage);
+        if (last != null && openKnownFile(last)) {
+            if (!nodeMode) toggleNodeMode();
+            return;
+        }
+        File existing = findNodeScript(storage, root, 0);
+        if (existing != null && openKnownFile(existing)) {
+            if (!nodeMode) toggleNodeMode();
+            return;
+        }
+        createScriptAndOpen(storage, root);
     }
 
+    /** Opens a file the tab storage may not have listed yet (SAF subfolders). */
+    private boolean openKnownFile(File target) {
+        ProjectStorage project = nodeStorageSource == null ? null : nodeStorageSource.storage();
+        if (project == null || target.getParentFile() == null) return false;
+        try {
+            if (this.storage instanceof DirectSafStorage)
+                ((DirectSafStorage) this.storage).list(target.getParentFile());
+            else project.list(target.getParentFile());
+        } catch (IOException | RuntimeException learned) { }
+        return open(target);
+    }
+
+    /** First diagram source in a folder (then its subfolders, two levels). */
+    private File findNodeScript(ProjectStorage storage, File folder, int depth) {
+        try {
+            java.util.TreeSet<String> names = new java.util.TreeSet<>(storage.nodeDiagramNames(folder));
+            if (!names.isEmpty()) return new File(folder, names.first());
+            if (depth >= 2) return null;
+            for (ProjectStorage.Entry entry : storage.list(folder)) {
+                if (!entry.directory || entry.name.startsWith(".") || entry.name.equals("lib")) continue;
+                File found = findNodeScript(storage, entry.file, depth + 1);
+                if (found != null) return found;
+            }
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot look for node scripts", error);
+        }
+        return null;
+    }
+
+    private static final String NODE_LAST_PREF = "node_last_script";
+
+    private void rememberNodeScript(ProjectStorage storage, File file) {
+        try {
+            android.content.SharedPreferences prefs = activity
+                    .getSharedPreferences("codelove", android.content.Context.MODE_PRIVATE);
+            prefs.edit().putString(NODE_LAST_PREF, storage.rootIdentity() + "|" + file.getAbsolutePath())
+                    .apply();
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private File rememberedNodeScript(ProjectStorage storage) {
+        try {
+            android.content.SharedPreferences prefs = activity
+                    .getSharedPreferences("codelove", android.content.Context.MODE_PRIVATE);
+            String value = prefs.getString(NODE_LAST_PREF, null);
+            if (value == null) return null;
+            int split = value.indexOf('|');
+            if (split < 0 || !value.substring(0, split).equals(storage.rootIdentity())) return null;
+            File candidate = new File(value.substring(split + 1));
+            return candidate;
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
+    /**
+     * A brand-new visual script starts from the starter diagram: the diagram
+     * sidecar and the generated Lua are written together so CODE and NODES
+     * agree from the first second (no "source differs" conflict).
+     */
+    private void seedNewDiagram(ProjectStorage storage, File file) {
+        try {
+            NodeGraph starter = NodeGraph.starter();
+            File metadata = storage.nodeMetadata(file, false, true);
+            if (metadata == null || !storage.writeText(metadata, NodeGraphStore.encode(starter))
+                    || !storage.writeText(file, starter.preview().code)) {
+                throw new IOException("Starter diagram write failed");
+            }
+            reloadNodeDocument();
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot seed starter diagram", error);
+            CodeLoveNotice.show(activity, R.string.cl_node_cleanup_failed);
+        }
+    }
+
+    /** Creates a fresh visual script in {@code root} and opens the canvas on it. */
     private void createScriptAndOpen(ProjectStorage storage, File root) {
         String base = "untitled-nodes.lua";
         int index = 1;
@@ -2256,12 +2375,13 @@ final class CodeEditor {
         }
         try {
             File created = storage.createNodeFile(root, base).file;
-            if (storage instanceof DirectSafStorage) ((DirectSafStorage) storage).list(root);
+            if (this.storage instanceof DirectSafStorage) ((DirectSafStorage) this.storage).list(root);
             if (!open(created)) {
                 CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
                 return;
             }
             if (!nodeMode) toggleNodeMode();
+            CodeLoveNotice.show(activity, activity.getString(R.string.cl_node_created, base));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot create node script", error);
             CodeLoveNotice.error(activity, R.string.cl_node_create_failed);
