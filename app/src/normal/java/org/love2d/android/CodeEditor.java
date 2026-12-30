@@ -1961,9 +1961,10 @@ final class CodeEditor {
                 if (existing == null) {
                     // A diagram may only be created for a file that is still
                     // empty; otherwise the generated code would fight the
-                    // source already written by hand.
+                    // source already written by hand. Offer a fresh visual
+                    // Lua file instead of silently doing nothing.
                     if (!soraInput.getText().toString().trim().isEmpty()) {
-                        CodeLoveNotice.show(activity, R.string.cl_node_no_diagram);
+                        offerNewNodeFile(storage);
                         return;
                     }
                     File metadata = storage.nodeMetadata(file, false, true);
@@ -1992,6 +1993,48 @@ final class CodeEditor {
         }
         setActiveMode(nodeMode ? MODE_NODES : MODE_CODE);
         renderTabStrip();
+    }
+
+    /** Offers to create a fresh visual Lua file with its own diagram. */
+    private void offerNewNodeFile(ProjectStorage storage) {
+        CodeLoveModal.confirm(activity, "No diagram for this file",
+            "This file was written by hand. Create a new visual Lua file "
+                + "(empty, with a diagram) next to it and open it in the node editor?",
+            "CREATE", () -> createNodeFileAndOpen(storage), null);
+    }
+
+    private void createNodeFileAndOpen(ProjectStorage storage) {
+        if (file == null || storage == null) return;
+        try {
+            File parent = file.getParentFile();
+            String base = file.getName();
+            if (base.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) {
+                base = base.substring(0, base.length() - 4);
+            }
+            String name = base + "-nodes.lua";
+            int index = 1;
+            while (projectChildExists(storage, parent, name)) {
+                name = base + "-nodes" + (++index) + ".lua";
+            }
+            File created = storage.createNodeFile(parent, name).file;
+            if (this.storage instanceof DirectSafStorage) {
+                // learn the new document so the editor can read it back
+                ((DirectSafStorage) this.storage).list(parent);
+            }
+            open(created);
+            toggleNodeMode();
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot create node file", error);
+            CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+        }
+    }
+
+    private static boolean projectChildExists(ProjectStorage storage, File parent,
+                                              String name) throws IOException {
+        for (ProjectStorage.Entry entry : storage.list(parent)) {
+            if (!entry.directory && entry.name.equals(name)) return true;
+        }
+        return false;
     }
 
     /** Writes the generated Lua plus its diagram metadata, then reloads. */
