@@ -569,4 +569,8 @@ LöVE is distributed under the zlib license. The app also uses other free librar
 
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_code_dirty">Save the existing Lua changes before applying generated code.</string>
+    <plurals name="cl_node_properties">
+        <item quantity="one">%1$d property</item>
+        <item quantity="other">%1$d properties</item>
+    </plurals>
 </resources>

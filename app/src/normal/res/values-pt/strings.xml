@@ -563,4 +563,8 @@
 
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_code_dirty">Salve as alterações do código Lua existente antes de aplicar o código gerado.</string>
+    <plurals name="cl_node_properties">
+        <item quantity="one">%1$d propriedade</item>
+        <item quantity="other">%1$d propriedades</item>
+    </plurals>
 </resources>
