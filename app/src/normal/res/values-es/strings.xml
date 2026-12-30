@@ -570,8 +570,8 @@
 
     <string name="cl_node_zoom_in">Acercar</string>
     <string name="cl_node_zoom_out">Alejar</string>
-    <string name="cl_node_help_title">Cómo funcionan los nodos</string>
-    <string name="cl_node_help_add">Toca + para abrir el catálogo y añadir un nodo al lienzo.</string>
+    <string name="cl_node_help_title">Cómo funciona el editor de nodos</string>
+    <string name="cl_node_help_add">Funciona como el editor de nodos de Blender: toca + para abrir el catálogo y añadir un nodo.</string>
     <string name="cl_node_help_connect">Arrastra desde un puerto de la derecha de un nodo hasta una entrada de otro nodo para conectarlos.</string>
     <string name="cl_node_help_drop">Suelta un cable en un espacio vacío para crear ahí un nodo ya conectado.</string>
     <string name="cl_node_help_edit">Toca un nodo para seleccionarlo y tócalo de nuevo para editar sus valores.</string>

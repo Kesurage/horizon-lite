@@ -570,8 +570,8 @@
 
     <string name="cl_node_zoom_in">Aproximar</string>
     <string name="cl_node_zoom_out">Afastar</string>
-    <string name="cl_node_help_title">Como os nós funcionam</string>
-    <string name="cl_node_help_add">Toque em + para abrir o catálogo e adicionar um nó à tela.</string>
+    <string name="cl_node_help_title">Como funciona o editor de nós</string>
+    <string name="cl_node_help_add">Funciona como o editor de nós do Blender: toque em + para abrir o catálogo e adicionar um nó.</string>
     <string name="cl_node_help_connect">Arraste de uma porta à direita de um nó até uma entrada de outro nó para conectá-los.</string>
     <string name="cl_node_help_drop">Solte um fio em um espaço vazio para criar um nó já conectado ali.</string>
     <string name="cl_node_help_edit">Toque em um nó para selecioná-lo e toque de novo para editar seus valores.</string>

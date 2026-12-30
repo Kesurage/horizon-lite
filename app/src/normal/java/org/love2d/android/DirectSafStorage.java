@@ -102,11 +102,6 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return rootDocumentId;
     }
 
-    /** Stream for reading a project file (images for the Forge canvas). */
-    synchronized InputStream openRead(File file) throws IOException {
-        return resolver.openInputStream(requireUri(file));
-    }
-
     synchronized boolean contains(File file) {
         if (file == null) return false;
         String root = syntheticRoot.getAbsolutePath();

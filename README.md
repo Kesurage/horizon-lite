@@ -15,7 +15,7 @@ horizons-lite takes the CodeLove 1.3.0 source (which we co-created) as its found
 | **Console** | A Source-engine style console in the editor: timestamped output, a `>` command line with history, a filter box, and commands such as `run`, `stop`, `open <file>`, `find <text>`, `diag`, `renderer`, `status` |
 | **Find & replace** | The find bar keeps typing focus (typing never jumps into the editor), supports a case toggle, and the extra-keys row types into it. A separate **REPLACE** button opens a draggable floating window with two fields — code to find and replacement — plus Replace, Replace All, a case toggle and a live match counter |
 | **Node editor** (`NODES` button) | The CodeLove 1.4 node system, ported: a node-graph canvas with a catalog, typed parameters, asset picker, physics and graphics previews. Diagrams live in the project as `.codelove/…/*.node` companions and generate the Lua source |
-| **Roadmap** | Settings → *Next update (TODO list)* shows what the next major release plans to add, starting with a visual editor ported from LÖVE Forge |
+| **Roadmap** | Settings → *Next update (TODO list)* shows what the next release plans to add |
 | **Renderer report** | Settings shows the backend that actually presented frames (requested Vulkan vs. last run), and the runtime console displays live FPS/frame time/backend |
 
 Everything CodeLove had stays: Lua syntax editor (Sora), SAF project folders, in-game console, `.love` import/export, offline per-game APK/AAB export, themes, languages (EN/PT/ES).

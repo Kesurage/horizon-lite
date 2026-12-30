@@ -36,18 +36,12 @@ final class HorizonsRoadmap {
     private static final Object[][] ITEMS = {
         {LANDED, "Node editor (CodeLove 1.4 port)",
             "Node graph canvas, catalog, typed parameters, asset picker and graph files stored in the project."},
-        {LANDED, "LoveForge scene editor (separate window)",
-            "Drag-and-drop objects, pan/zoom canvas, properties panel and scenes saved as Lua tables the game can require()."},
-        {LANDED, "LoveForge scene model",
-            "Scene background, darkness, size and snap grid; entity tags, solid/visible/locked flags and spritesheet animation."},
         {LANDED, "Node editor ease of use",
-            "Zoom in/out controls and a plain-language 'How nodes work' sheet (node help still opens for a selected node)."},
+            "Zoom in/out controls, a first-open guide and a plain-language 'How the node editor works' sheet (Blender-style nodes: sockets, drag to connect)."},
         {LANDED, "Workshop: Flux, shack and Baton",
             "Three MIT libraries from awesome-love2d vendored with CHECK support: tweening, screen shake and input bindings."},
         {LANDED, "Adaptive editor chrome",
-            "CODE / NODES / FORGE mode row, marquee file titles, no bottom bar — the header adapts to portrait and landscape."},
-        {PROGRESS, "LoveForge: animation tracks and tile painting",
-            "Frame-by-frame animation editing and tilemap painting on the same canvas, ported from the L\u00d6VE Forge tools."},
+            "CODE / NODES mode row, marquee file titles, no bottom bar — the header adapts to portrait and landscape."},
         {LANDED, "Lighting presets",
             "lib/horizons/lighting.lua: low/medium/high presets, ambient darkness and distance culling of lights."},
         {PROGRESS, "Lighting 2.0: normal maps",
@@ -60,8 +54,10 @@ final class HorizonsRoadmap {
             "Signed AAB wizard, per-game identity and icon editing, and smaller exported packages."},
         {PLANNED, "Performance pass",
             "Lower cold-start time, a tighter RAM ceiling and a reusable engine cache for previews."},
-        {PLANNED, "Code data tools",
-            "Project-wide search & replace, Lua diagnostics in the status row and safer recovery of unsaved tabs."},
+        {LANDED, "Code data tools: project-wide search",
+            "Console command: grep <text> lists every match with file and line across the project's .lua files."},
+        {PLANNED, "Code data tools (rest)",
+            "Lua diagnostics in the status row and safer recovery of unsaved tabs."},
     };
 
     /** Opens the roadmap sheet. */

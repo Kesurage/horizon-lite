@@ -1,5 +1,31 @@
 # Release notes & signing
 
+## v1.7.1 (FORGE removed, NODES actually opens, first-open guide)
+
+- REMOVED — the FORGE mode. It was a second visual editor nobody asked for
+  and it made the app confusing. The CODE | NODES tools row is back to two
+  modes, the Forge window/canvas/scene classes are deleted and the
+  adaptive chrome no longer mentions it. (The game-side lighting library
+  stays; only the editor UI is gone.)
+- FIXED — NODES never opened on real projects. The node editor lazily
+  creates its own project storage, and that fresh storage only knew the
+  project root: asking for the open file's document id threw
+  "document unavailable" and the whole toggle died with an error notice.
+  The editor now makes the storage list the file's ancestors first
+  (resolveOpenDocument), so the diagram sidecar, recovery target and
+  -nodes.lua creation all resolve. This was the "it's broken" report.
+- GUIDE — the first time NODES opens, a one-time sheet explains how the
+  editor works, Blender-style: tap + to add a node, drag from a port to
+  connect, drop a wire on empty space to create a connected node, tap a
+  node twice to edit inline, pinch to zoom, toolbar actions, SAVE writes
+  the Lua. The same sheet stays available on the help button (node help
+  still wins when a node is selected), now titled "How the node editor
+  works" with the Blender comparison in the first line.
+- TODO LIST — finished the first "code data tools" item: the console
+  command `grep <text>` searches every .lua in the project and lists
+  matches as file:line: text (up to 8 hits per file), plus a summary.
+  The roadmap now shows it landed and drops the removed FORGE rows.
+
 ## v1.7.0 (LoveForge scene model, node editor ease of use, Workshop libraries)
 
 - LOVEFORGE MODEL (studied wayback09/LoveForge): scenes now carry a

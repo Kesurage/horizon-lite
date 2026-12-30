@@ -185,6 +185,22 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
+    /**
+     * Shows the guide sheet once per install, the first time the node editor
+     * opens — the editor works like Blender's node editor, and saying so up
+     * front saves the confusion.
+     */
+    void maybeShowGuide() {
+        try {
+            android.content.SharedPreferences prefs = activity
+                .getSharedPreferences("codelove", android.content.Context.MODE_PRIVATE);
+            if (prefs.getBoolean("node_guide_shown", false)) return;
+            prefs.edit().putBoolean("node_guide_shown", true).apply();
+        } catch (RuntimeException ignored) {
+        }
+        post(() -> showHelp());
+    }
+
     /** Plain-language "how nodes work" sheet (help button on empty canvas). */
     private void showHelp() {
         android.app.Dialog dialog = new android.app.Dialog(activity);

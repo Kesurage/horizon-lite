@@ -275,7 +275,6 @@ public final class Workspace {
     private LinearLayout headerSaveButton;
     private LinearLayout headerCancelButton;
     private FindReplaceWindow findReplace;
-    private ForgeWindow forgeWindow;
     private ProjectStorage nodeProjectStorage;
     private String nodeProjectStorageKey;
     private WorkspaceIconView saveCancelIcon;
@@ -440,219 +439,81 @@ public final class Workspace {
         }
     }
 
-    /** Switches the editor between CODE, NODES and the LoveForge window. */
+    /** Switches the editor between the plain text and the node editor. */
     private void applyEditorMode(int mode) {
-        if (mode == CodeEditor.MODE_FORGE) {
-            if (editor.isNodeMode()) editor.toggleNodeMode();
-            openForge();
-            editor.setActiveMode(CodeEditor.MODE_FORGE);
-            return;
-        }
-        if (forgeWindow != null) forgeWindow.hide();
         boolean wantNodes = mode == CodeEditor.MODE_NODES;
         if (editor.isNodeMode() != wantNodes) editor.toggleNodeMode();
         editor.setActiveMode(editor.isNodeMode()
             ? CodeEditor.MODE_NODES : CodeEditor.MODE_CODE);
     }
 
-    /** Opens the LoveForge scene editor as its own full-screen window. */
-    private void openForge() {
-        if (forgeWindow == null) {
-            forgeWindow = new ForgeWindow(activity, root, forgeStorage());
-            forgeWindow.setCloseListener(() ->
-                editor.setActiveMode(editor.isNodeMode()
-                    ? CodeEditor.MODE_NODES : CodeEditor.MODE_CODE));
+    /** Project-wide text search (console: grep <text>). */
+    private void runProjectSearch(String query) {
+        if (query.isEmpty()) {
+            editor.appendLog("usage: grep <text>", Workspace.COLOR_MUTED);
+            return;
         }
-        forgeWindow.show();
-    }
-
-    /** Project access for the Forge window (SAF tree or plain folder). */
-    private ForgeWindow.Storage forgeStorage() {
-        return new ForgeWindow.Storage() {
-            @Override public String read(String rel) {
-                return readProjectFile(rel);
-            }
-
-            @Override public boolean write(String rel, String text) {
-                return writeProjectFile(rel, text);
-            }
-
-            @Override public java.util.List<String> listScenes() {
-                return listProjectLuaNames("forge");
-            }
-
-            @Override public android.graphics.Bitmap image(String rel) {
-                return decodeProjectImage(rel);
-            }
-
-            @Override public boolean ensureRuntime() {
-                return ensureForgeRuntime();
-            }
-        };
-    }
-
-    private File projectRootDir() {
-        if (activeSafStorage != null) return activeSafStorage.getRoot();
-        return activeProject != null && activeProject.isDirectory() ? activeProject : null;
-    }
-
-    private String readProjectFile(String rel) {
-        File rootDir = projectRootDir();
-        if (rootDir == null) return null;
-        File file = new File(rootDir, rel);
-        try {
-            if (activeSafStorage != null && activeSafStorage.contains(file)) {
-                return activeSafStorage.isFile(file)
-                    ? activeSafStorage.readText(file, 512L * 1024L) : null;
-            }
-            if (!file.isFile()) return null;
-            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
-                byte[] data = new byte[(int) file.length()];
-                int read = 0;
-                while (read < data.length) {
-                    int count = in.read(data, read, data.length - read);
-                    if (count < 0) break;
-                    read += count;
-                }
-                return new String(data, 0, read, java.nio.charset.StandardCharsets.UTF_8);
-            }
-        } catch (IOException error) {
-            return null;
+        File root = activeProject != null ? activeProject
+            : (gamesDir != null && gamesDir.isDirectory() ? gamesDir : null);
+        if (root == null) {
+            editor.appendLog("no project open", Workspace.COLOR_MUTED);
+            return;
         }
-    }
-
-    private boolean writeProjectFile(String rel, String text) {
-        File rootDir = projectRootDir();
-        if (rootDir == null) return false;
-        int slash = rel.lastIndexOf('/');
-        String parentRel = slash < 0 ? "" : rel.substring(0, slash);
-        String name = slash < 0 ? rel : rel.substring(slash + 1);
-        File folder = parentRel.isEmpty() ? rootDir : ensureProjectFolder(rootDir, parentRel);
-        if (folder == null || name.isEmpty()) return false;
-        File target = new File(folder, name);
-        try {
-            if (activeSafStorage != null && activeSafStorage.contains(folder)) {
-                if (!projectChildExists(folder, name)) {
-                    activeSafStorage.createFile(folder, name);
-                }
-                return activeSafStorage.writeText(target, text);
-            }
-            try (java.io.FileOutputStream out = new java.io.FileOutputStream(target)) {
-                out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                return true;
-            }
-        } catch (IOException error) {
-            return false;
-        }
-    }
-
-    /** Walks/creates the folders of a project-relative path. */
-    private File ensureProjectFolder(File base, String rel) {
-        File current = base;
-        for (String segment : rel.split("/")) {
-            if (segment.isEmpty()) continue;
-            File next = new File(current, segment);
+        java.util.ArrayList<File> files = new java.util.ArrayList<>();
+        collectLuaFiles(root, activeSafStorage, "", files);
+        int hits = 0;
+        java.util.ArrayList<String> lines = new java.util.ArrayList<>();
+        String needle = query.toLowerCase(java.util.Locale.ROOT);
+        for (File file : files) {
+            String text;
             try {
-                if (activeSafStorage != null && activeSafStorage.contains(current)) {
-                    boolean found = false;
-                    for (DirectSafStorage.Entry entry : activeSafStorage.list(current)) {
-                        if (entry.directory && entry.name.equals(segment)) {
-                            next = entry.file;
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found) next = activeSafStorage.createDirectory(current, segment).file;
-                } else if (!next.isDirectory() && !next.mkdirs()) {
-                    return null;
-                }
+                text = activeSafStorage != null && activeSafStorage.contains(file)
+                    ? activeSafStorage.readText(file, 512L * 1024L) : readLocalText(file);
             } catch (IOException error) {
-                return null;
+                continue;
             }
-            current = next;
-        }
-        return current;
-    }
-
-    private boolean projectChildExists(File folder, String name) {
-        try {
-            if (activeSafStorage != null && activeSafStorage.contains(folder)) {
-                for (DirectSafStorage.Entry entry : activeSafStorage.list(folder)) {
-                    if (!entry.directory && entry.name.equals(name)) return true;
-                }
-                return false;
-            }
-            String[] names = folder.list();
-            if (names == null) return false;
-            for (String candidate : names) {
-                if (candidate.equals(name)) return true;
-            }
-            return false;
-        } catch (IOException error) {
-            return false;
-        }
-    }
-
-    private java.util.List<String> listProjectLuaNames(String dirRel) {
-        java.util.ArrayList<String> names = new java.util.ArrayList<>();
-        File rootDir = projectRootDir();
-        if (rootDir == null) return names;
-        File dir = new File(rootDir, dirRel);
-        try {
-            if (activeSafStorage != null && activeSafStorage.contains(dir)
-                    && activeSafStorage.isDirectory(dir)) {
-                for (DirectSafStorage.Entry entry : activeSafStorage.list(dir)) {
-                    if (!entry.directory && entry.name.endsWith(".lua")) {
-                        names.add(entry.name.substring(0, entry.name.length() - 4));
+            if (text == null) continue;
+            // scan line by line so the output carries line numbers
+            int from = 0;
+            int shown = 0;
+            while (shown < 8 && from <= text.length()) {
+                int eol = text.indexOf('\n', from);
+                if (eol < 0) eol = text.length();
+                String line = text.substring(from, eol);
+                if (line.toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                    int number = 1;
+                    for (int i = 0; i < from; i++) {
+                        if (text.charAt(i) == '\n') number++;
                     }
+                    lines.add(relativePath(root, file) + ":" + number
+                        + ": " + line.trim());
+                    hits++;
+                    shown++;
                 }
-            } else if (dir.isDirectory()) {
-                String[] files = dir.list();
-                if (files != null) {
-                    for (String file : files) {
-                        if (file.endsWith(".lua")) names.add(file.substring(0, file.length() - 4));
-                    }
-                }
+                if (eol >= text.length()) break;
+                from = eol + 1;
             }
-        } catch (IOException error) {
-            return names;
         }
-        java.util.Collections.sort(names);
-        return names;
+        for (String line : lines) {
+            editor.appendLog(line, Workspace.COLOR_TEXT);
+        }
+        editor.appendLog("grep '" + query + "' — " + hits
+            + (hits == 1 ? " match" : " matches") + " in " + files.size() + " files",
+            Workspace.COLOR_MUTED);
     }
 
-    private android.graphics.Bitmap decodeProjectImage(String rel) {
-        File rootDir = projectRootDir();
-        if (rootDir == null || rel == null || rel.isEmpty()) return null;
-        File file = new File(rootDir, rel);
-        try {
-            if (activeSafStorage != null && activeSafStorage.contains(file)) {
-                try (java.io.InputStream in = activeSafStorage.openRead(file)) {
-                    return android.graphics.BitmapFactory.decodeStream(in);
-                }
+    private String readLocalText(File file) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            byte[] data = new byte[(int) file.length()];
+            int read = 0;
+            while (read < data.length) {
+                int count = in.read(data, read, data.length - read);
+                if (count < 0) break;
+                read += count;
             }
-            if (!file.isFile()) return null;
-            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
-                return android.graphics.BitmapFactory.decodeStream(in);
-            }
-        } catch (IOException | RuntimeException error) {
+            return new String(data, 0, read, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException error) {
             return null;
-        }
-    }
-
-    /** Copies lib/horizons/forge.lua into the project when missing. */
-    private boolean ensureForgeRuntime() {
-        if (readProjectFile("lib/horizons/forge.lua") != null) return true;
-        try (java.io.InputStream in = activity.getAssets()
-                .open("horizons-template/lib/horizons/forge.lua")) {
-            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
-            byte[] chunk = new byte[8192];
-            int count;
-            while ((count = in.read(chunk)) > 0) buffer.write(chunk, 0, count);
-            return writeProjectFile("lib/horizons/forge.lua",
-                buffer.toString("UTF-8"));
-        } catch (IOException error) {
-            return false;
         }
     }
 
@@ -1135,6 +996,15 @@ public final class Workspace {
                 }
                 if (cmd.equals("diag")) {
                     runProjectDiagnostics();
+                    return true;
+                }
+                if (cmd.startsWith("grep ")) {
+                    runProjectSearch(command.trim().substring(5).trim());
+                    return true;
+                }
+                if (cmd.equals("grep")) {
+                    editor.appendLog("usage: grep <text> — search every .lua in the project",
+                        Workspace.COLOR_MUTED);
                     return true;
                 }
                 if (cmd.equals("status")) {

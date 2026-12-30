@@ -104,11 +104,10 @@ final class CodeEditor {
     private final CodeLovePairedDeletion soraPairedDeletion;
     private final CodeLoveClosingOvertype soraClosingOvertype;
 
-    // ---- adaptive tools row: CODE | NODES | FORGE + SEARCH + REPLACE ----
-    /** Editor modes: plain text, CodeLove node graph, LoveForge scene editor. */
+    // ---- adaptive tools row: CODE | NODES + SEARCH + REPLACE ----------
+    /** Editor modes: plain text and the CodeLove node graph. */
     static final int MODE_CODE = 0;
     static final int MODE_NODES = 1;
-    static final int MODE_FORGE = 2;
     interface Tools {
         void onMode(int mode);
         void onSearch();
@@ -118,7 +117,6 @@ final class CodeEditor {
     private final LinearLayout toolsRow;
     private final TextView modeCodeButton;
     private final TextView modeNodesButton;
-    private final TextView modeForgeButton;
     private final TextView toolSearchButton;
     private final TextView toolReplaceButton;
     private Tools tools;
@@ -279,7 +277,6 @@ final class CodeEditor {
         toolsRow.setPadding(dp(4), dp(3), dp(4), dp(3));
         modeCodeButton = modeButton("CODE", MODE_CODE);
         modeNodesButton = modeButton("NODES", MODE_NODES);
-        modeForgeButton = modeButton("FORGE", MODE_FORGE);
         toolSearchButton = toolButton("SEARCH", () -> { if (tools != null) tools.onSearch(); });
         toolReplaceButton = toolButton("REPLACE", () -> { if (tools != null) tools.onReplace(); });
         toolsScroller.addView(toolsRow, new ViewGroup.LayoutParams(
@@ -789,6 +786,7 @@ final class CodeEditor {
             "  stop              stop the running preview",
             "  open <file>       open a project file in the editor",
             "  find <text>       search the open file",
+            "  grep <text>       search every .lua in the project",
             "  diag              scan the project for errors",
             "  log on|off        detailed run-log reports",
             "  renderer          requested vs actual backend",
@@ -956,7 +954,6 @@ final class CodeEditor {
     private void styleTools() {
         styleMode(modeCodeButton, activeMode == MODE_CODE);
         styleMode(modeNodesButton, activeMode == MODE_NODES);
-        styleMode(modeForgeButton, activeMode == MODE_FORGE);
         styleTool(toolSearchButton);
         styleTool(toolReplaceButton);
         if (toolsScroller != null) {
@@ -1957,6 +1954,14 @@ final class CodeEditor {
                 return;
             }
             try {
+                // The node storage is created lazily and only knows the
+                // project root; make it list the file's ancestors so the
+                // document id (and thus recoveryTarget) resolves. Without
+                // this the whole open failed with "document unavailable".
+                if (storage.resolveOpenDocument(file) == null) {
+                    CodeLoveNotice.show(activity, R.string.cl_node_need_file);
+                    return;
+                }
                 String existing = storage.readNodeMetadata(file);
                 if (existing == null) {
                     // A diagram may only be created for a file that is still
@@ -1981,6 +1986,7 @@ final class CodeEditor {
                 soraInput.setVisibility(View.GONE);
                 nodeEditor.setVisibility(View.VISIBLE);
                 nodeEditor.requestFocus();
+                nodeEditor.maybeShowGuide();
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Cannot open node editor", error);
                 CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
@@ -2007,6 +2013,9 @@ final class CodeEditor {
         if (file == null || storage == null) return;
         try {
             File parent = file.getParentFile();
+            try {
+                storage.resolveOpenDocument(file);
+            } catch (IOException learned) { }
             String base = file.getName();
             if (base.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) {
                 base = base.substring(0, base.length() - 4);
