@@ -107,6 +107,15 @@ public final class Workspace {
         return activeAccent;
     }
 
+    /** Tonal action surfaces used by the node editor and dialogs. */
+    static int actionBackground(int accentColor) {
+        return CodeLoveAccent.actionBackground(isLightTheme(), accentColor);
+    }
+
+    static int actionText(int accentColor) {
+        return CodeLoveAccent.actionText(isLightTheme(), accentColor);
+    }
+
     // ---- OLED smooth full-black sheet palette (v1.0.3 port): true-black
     // gradient panels with a soft top sheen, hairline borders, muted gold.
     // One source of truth, refreshed by configureTheme. The Horizons* panels
@@ -265,7 +274,12 @@ public final class Workspace {
     private WorkspaceIconView saveIcon;
     private LinearLayout headerSaveButton;
     private LinearLayout headerSearchButton;
+    private LinearLayout headerReplaceButton;
+    private LinearLayout headerNodesButton;
     private LinearLayout headerCancelButton;
+    private FindReplaceWindow findReplace;
+    private ProjectStorage nodeProjectStorage;
+    private String nodeProjectStorageKey;
     private WorkspaceIconView saveCancelIcon;
     private LinearLayout projectNotice;
     private LinearLayout treeBox;
@@ -390,6 +404,24 @@ public final class Workspace {
         updatePlayButton();
         renderTree();
         queueRuntimePreparation();
+    }
+
+    /** Project storage for the node editor, cached per project identity. */
+    private ProjectStorage nodeProjectStorage() {
+        DirectSafStorage saf = activeSafStorage;
+        if (saf == null) return null;
+        String key = saf.treeUri() + "#" + saf.rootDocumentId();
+        if (nodeProjectStorage != null && key.equals(nodeProjectStorageKey)) {
+            return nodeProjectStorage;
+        }
+        try {
+            nodeProjectStorage = new ProjectStorage(activity,
+                saf.treeUri(), saf.rootDocumentId(), saf.getDisplayName());
+            nodeProjectStorageKey = key;
+            return nodeProjectStorage;
+        } catch (RuntimeException error) {
+            return null;
+        }
     }
 
     /** Restaura visual e abas na mesma posicao, sem animar a gaveta nem reler codigo. */
@@ -783,6 +815,30 @@ public final class Workspace {
         bindLanguage(() -> setButtonHint(headerSearchButton, activity.getString(R.string.cl_search_in_file)));
         headerSearchButton.setOnClickListener(v -> editor.toggleFindBar());
 
+        // REPLACE opens the floating find & replace window — a separate
+        // button from SEARCH because it is a separate surface.
+        headerReplaceButton = new LinearLayout(activity);
+        headerReplaceButton.setGravity(Gravity.CENTER);
+        bindAppearance(() -> headerReplaceButton.setBackground(box(COLOR_FIELD, 10, false)));
+        headerReplaceButton.addView(appearanceIcon(WorkspaceIconView.REPLACE, () -> COLOR_TEXT),
+            new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindLanguage(() -> setButtonHint(headerReplaceButton,
+            activity.getString(R.string.cl_find_replace)));
+        headerReplaceButton.setOnClickListener(v -> {
+            if (findReplace == null) findReplace = new FindReplaceWindow(activity, root, editor);
+            findReplace.toggle();
+        });
+
+        // NODES toggles the CodeLove 1.4 node editor for the open file.
+        headerNodesButton = new LinearLayout(activity);
+        headerNodesButton.setGravity(Gravity.CENTER);
+        bindAppearance(() -> headerNodesButton.setBackground(box(COLOR_FIELD, 10, false)));
+        headerNodesButton.addView(appearanceIcon(WorkspaceIconView.NODE, () -> COLOR_TEXT),
+            new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindLanguage(() -> setButtonHint(headerNodesButton,
+            activity.getString(R.string.cl_node_title)));
+        headerNodesButton.setOnClickListener(v -> editor.toggleNodeMode());
+
         // CANCEL closes the open file / active tab (top bar, not footer).
         saveCancelIcon = appearanceIcon(WorkspaceIconView.CLOSE, () -> COLOR_TEXT);
         headerCancelButton = new LinearLayout(activity);
@@ -897,7 +953,11 @@ public final class Workspace {
         editor.addHeaderControl(headerSaveButton, 42, 0);
         editor.addHeaderControl(headerPlayButton, 42, 8);
         editor.addHeaderControl(headerSearchButton, 42, 8);
+        editor.addHeaderControl(headerReplaceButton, 42, 8);
+        editor.addHeaderControl(headerNodesButton, 42, 8);
         editor.addHeaderControl(headerCancelButton, 42, 8);
+        // The node editor reads and writes through its own project storage.
+        editor.setNodeStorageSource(this::nodeProjectStorage);
         // The extra-keys row's "run" key mirrors the header RUN button.
         editor.setRunAction(this::togglePlayback);
         editorView = editor.getView();
@@ -1211,6 +1271,15 @@ public final class Workspace {
             activity.getString(R.string.cl_update_current, BuildConfig.VERSION_NAME), v -> {
                 if (settingsDialog != null) settingsDialog.dismiss();
                 if (activity instanceof EditorActivity) ((EditorActivity) activity).checkForUpdates();
+            }));
+
+        // The public TODO list for the next major update (visual editor,
+        // layout adjustments, lighting/physics work, ...).
+        content.addView(buildSettingsRow(
+            WorkspaceIconView.INFO, activity.getString(R.string.cl_roadmap),
+            activity.getString(R.string.cl_roadmap_desc), v -> {
+                if (settingsDialog != null) settingsDialog.dismiss();
+                HorizonsRoadmap.show(activity);
             }));
         View updateDivider = new View(activity);
         updateDivider.setBackgroundColor(COLOR_BORDER);

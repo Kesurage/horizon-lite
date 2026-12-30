@@ -35,9 +35,10 @@ local function include_helper(to, from, seen)
 
 	seen[from] = to
 	for k,v in pairs(from) do
-		k = include_helper({}, k, seen) -- keys might also be tables
-		if to[k] == nil then
-			to[k] = include_helper({}, v, seen)
+		-- keep the loop variable untouched: Lua 5.4+ makes it const
+		local key = include_helper({}, k, seen) -- keys might also be tables
+		if to[key] == nil then
+			to[key] = include_helper({}, v, seen)
 		end
 	end
 	return to

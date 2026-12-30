@@ -28,6 +28,16 @@ final class WorkspaceIconView extends View {
     static final int RELOAD = 17;
     static final int SETTINGS = 18;
     static final int SEARCH = 24;
+    static final int REPLACE = 25;
+    // Node editor icon set (ported from CodeLove 1.4).
+    static final int NODE = 26;
+    static final int CODE = 27;
+    static final int NODE_DELETE = 28;
+    static final int NODE_UNLINK = 29;
+    static final int UNDO = 30;
+    static final int REDO = 31;
+    static final int NODE_LINK = 32;
+    static final int COPY = 33;
     static final int PALETTE = 19;
     static final int LANGUAGE = 20;
     static final int ANDROID = 21;
@@ -253,6 +263,106 @@ final class WorkspaceIconView extends View {
                 path.addOval(3.5f, 3.5f, 15.5f, 15.5f, Path.Direction.CW);
                 path.moveTo(14.5f, 14.5f);
                 path.lineTo(20.5f, 20.5f);
+                break;
+            case REPLACE:
+                // Two opposing arrows: find (top, pointing right) and
+                // replace (bottom, pointing left).
+                path.moveTo(5f, 8f);
+                path.lineTo(17f, 8f);
+                path.moveTo(14f, 5f);
+                path.lineTo(17f, 8f);
+                path.lineTo(14f, 11f);
+                path.moveTo(19f, 16f);
+                path.lineTo(7f, 16f);
+                path.moveTo(10f, 13f);
+                path.lineTo(7f, 16f);
+                path.lineTo(10f, 19f);
+                break;
+            case NODE:
+                path.addRoundRect(2f, 3f, 9f, 10f, 1.5f, 1.5f, Path.Direction.CW);
+                path.addRoundRect(15f, 14f, 22f, 21f, 1.5f, 1.5f, Path.Direction.CW);
+                path.moveTo(9f, 6.5f);
+                path.lineTo(17.5f, 6.5f);
+                path.quadTo(18.5f, 6.5f, 18.5f, 8f);
+                path.lineTo(18.5f, 14f);
+                break;
+            case CODE:
+                path.moveTo(8f, 6f);
+                path.lineTo(2f, 12f);
+                path.lineTo(8f, 18f);
+                path.moveTo(16f, 6f);
+                path.lineTo(22f, 12f);
+                path.lineTo(16f, 18f);
+                path.moveTo(14f, 4f);
+                path.lineTo(10f, 20f);
+                break;
+            case NODE_DELETE:
+                path.moveTo(4f, 6f);
+                path.lineTo(20f, 6f);
+                path.moveTo(9f, 6f);
+                path.lineTo(9f, 3f);
+                path.lineTo(15f, 3f);
+                path.lineTo(15f, 6f);
+                path.moveTo(6f, 6f);
+                path.lineTo(7f, 21f);
+                path.lineTo(17f, 21f);
+                path.lineTo(18f, 6f);
+                path.moveTo(10f, 10f);
+                path.lineTo(10f, 17f);
+                path.moveTo(14f, 10f);
+                path.lineTo(14f, 17f);
+                break;
+            case NODE_LINK:
+                path.moveTo(10f, 15f);
+                path.lineTo(7f, 18f);
+                path.cubicTo(3f, 22f, -2f, 16f, 2f, 12f);
+                path.lineTo(6f, 8f);
+                path.cubicTo(8f, 6f, 11f, 6f, 13f, 8f);
+                path.moveTo(14f, 9f);
+                path.lineTo(17f, 6f);
+                path.cubicTo(21f, 2f, 26f, 8f, 22f, 12f);
+                path.lineTo(18f, 16f);
+                path.cubicTo(16f, 18f, 13f, 18f, 11f, 16f);
+                path.moveTo(8f, 16f);
+                path.lineTo(16f, 8f);
+                break;
+            case NODE_UNLINK:
+                path.moveTo(9f, 15f);
+                path.lineTo(7f, 17f);
+                path.cubicTo(3f, 21f, -1f, 15f, 3f, 11f);
+                path.lineTo(6f, 8f);
+                path.moveTo(15f, 9f);
+                path.lineTo(17f, 7f);
+                path.cubicTo(21f, 3f, 25f, 9f, 21f, 13f);
+                path.lineTo(18f, 16f);
+                path.moveTo(5f, 3f);
+                path.lineTo(9f, 7f);
+                path.moveTo(15f, 17f);
+                path.lineTo(19f, 21f);
+                break;
+            case UNDO:
+                path.moveTo(9f, 4f);
+                path.lineTo(3f, 10f);
+                path.lineTo(9f, 16f);
+                path.moveTo(3f, 10f);
+                path.lineTo(14f, 10f);
+                path.cubicTo(23f, 10f, 23f, 20f, 15f, 20f);
+                break;
+            case REDO:
+                path.moveTo(15f, 4f);
+                path.lineTo(21f, 10f);
+                path.lineTo(15f, 16f);
+                path.moveTo(21f, 10f);
+                path.lineTo(10f, 10f);
+                path.cubicTo(1f, 10f, 1f, 20f, 9f, 20f);
+                break;
+            case COPY:
+                path.addRoundRect(8f, 8f, 21f, 21f, 2f, 2f, Path.Direction.CW);
+                path.moveTo(16f, 5f);
+                path.lineTo(16f, 3f);
+                path.lineTo(3f, 3f);
+                path.lineTo(3f, 16f);
+                path.lineTo(5f, 16f);
                 break;
             default:
                 path.moveTo(6f, 9f);

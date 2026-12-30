@@ -128,13 +128,26 @@ final class CodeEditor {
     private static final int CONSOLE_MAX_LINES = 400;
     private java.text.SimpleDateFormat consoleStamp;
 
-    // ---- v1.4.3 restore: in-file find bar (header SEARCH button) ------
+    // ---- find bar (v1.5.1 remaster: typing never leaves the field) ----
     private LinearLayout findBar;
     private android.widget.EditText findField;
     private TextView findCount;
+    private TextView findCaseButton;
     private String findQuery = "";
     private int findIndex = -1;
+    private boolean findCaseSensitive;
+    private final Runnable findScanRunnable = this::refreshFindMatches;
     private java.util.ArrayList<int[]> findMatches = new ArrayList<>();
+    /** Set for one touch on the Sora surface so a real tap may take focus. */
+    private boolean editorTouched;
+
+    // ---- node editor (CodeLove 1.4 node system port) ---------------------
+    private NodeEditorView nodeEditor;
+    private boolean nodeMode;
+    private ProjectStorage nodeStorage;
+    /** Supplies the project storage the node editor reads and writes. */
+    interface NodeStorageSource { ProjectStorage storage(); }
+    private NodeStorageSource nodeStorageSource;
 
     // ---- v1.4.3 restore: Termux-style extra keys row -------------------
     /** Run hook for the "run" key in the extra keys row. */
@@ -307,6 +320,22 @@ final class CodeEditor {
         // O Sora desenha um divisor vertical padrao ao lado da numeracao.
         // Remove somente essa linha, mantendo os numeros e sua coluna.
         soraInput.setDividerWidth(0f);
+        // Focus guard: a match jump makes Sora call requestFocus() on itself
+        // (setSelectionRegion does that internally). Remember whether the
+        // user actually touched the editor; if not, hand focus straight back
+        // to the find field so typing a query never falls into the document.
+        soraInput.setOnTouchListener((v, event) -> {
+            editorTouched = true;
+            return false;
+        });
+        soraInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus && !editorTouched && findBar != null
+                    && findBar.getVisibility() == View.VISIBLE
+                    && findField != null && !findField.isFocused()) {
+                refocusFindField();
+            }
+            editorTouched = false;
+        });
         soraInput.setInputType(InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_MULTI_LINE
             | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -333,6 +362,14 @@ final class CodeEditor {
                 listener.onEdited();
             });
         view.addView(soraInput, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Node editor (CodeLove 1.4 port): a second full-area surface that
+        // replaces the text editor while node mode is on. Same weight, so
+        // only the visible one takes the space.
+        nodeEditor = new NodeEditorView(activity, this::renderTabStrip, this::saveNodeDiagram);
+        nodeEditor.setVisibility(View.GONE);
+        view.addView(nodeEditor, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Tela inicial do modo vertical, sem criar nenhum arquivo ficticio.
@@ -817,10 +854,12 @@ final class CodeEditor {
         emptyTitle.setText(activity.getString(R.string.cl_empty_open));
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
+        if (nodeEditor != null) nodeEditor.applyLanguage();
         renderTabStrip();
     }
 
     void applyAppearance() {
+        if (nodeEditor != null) nodeEditor.applyAppearance();
         view.setBackground(box(Workspace.COLOR_PANEL, 0, false));
         filesMenuButton.setTextColor(Workspace.COLOR_TEXT);
         filesMenuButton.setBackground(box(Workspace.COLOR_FIELD, 10, false));
@@ -1444,9 +1483,8 @@ final class CodeEditor {
         }
     }
 
-    /** Indicadores arredondados, sem alterar o gesto de arrastar do Sora. */
-    /** Updates the existing Sora instance without replacing its document or listeners. */
-    void applySoraAppearance() {
+    /** Theme colors for any Sora surface (main editor + node code preview). */
+    static io.github.rosemoe.sora.widget.schemes.EditorColorScheme createSoraColorScheme() {
         io.github.rosemoe.sora.widget.schemes.EditorColorScheme soraColors =
             new io.github.rosemoe.sora.widget.schemes.EditorColorScheme();
         soraColors.setColor(
@@ -1470,9 +1508,6 @@ final class CodeEditor {
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SELECTED_TEXT_BACKGROUND,
             Workspace.accent().selection(Workspace.isLightTheme()));
-        // Janela de autocomplete: reutiliza a paleta real do CodeLove,
-        // inclusive quando a aparencia estiver no tema claro/automatico.
-        // O layout padrao do Sora ja suporta bordas arredondadas (8dp).
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_BACKGROUND,
             Workspace.COLOR_FIELD);
@@ -1498,17 +1533,12 @@ final class CodeEditor {
         soraColors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, COLOR_NUMBER);
         soraColors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, COLOR_STRING);
         soraColors.setColor(CodeLoveLuaLanguage.COMMENT_COLOR_ID, COLOR_COMMENT);
-        // Paleta neutra para controles utilitarios; a cor primaria fica nos destaques.
-        // Cores compartilhadas entre o tema Sora e os indicadores arredondados.
-        final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
-        final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC;
-        final int actionIconColor = Workspace.isLightTheme() ? 0xFF596173 : 0xFFC9CEDA;
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SCROLL_BAR_THUMB,
-            scrollNormalColor);
+            Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA);
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SCROLL_BAR_THUMB_PRESSED,
-            scrollPressedColor);
+            Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC);
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SCROLL_BAR_TRACK,
             0x00000000);
@@ -1517,8 +1547,15 @@ final class CodeEditor {
             Workspace.COLOR_FIELD);
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_ACTION_WINDOW_ICON_COLOR,
-            actionIconColor);
-        soraInput.setColorScheme(soraColors);
+            Workspace.isLightTheme() ? 0xFF596173 : 0xFFC9CEDA);
+        return soraColors;
+    }
+
+    /** Updates the existing Sora instance without replacing its document or listeners. */
+    void applySoraAppearance() {
+        soraInput.setColorScheme(createSoraColorScheme());
+        final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
+        final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC;
         // Mantem o scroll arrastavel do Sora, com indicador neutro arredondado.
         StateListDrawable scrollbarThumb = new StateListDrawable();
         scrollbarThumb.addState(new int[]{android.R.attr.state_pressed},
@@ -1598,7 +1635,7 @@ final class CodeEditor {
             closeFindBar();
         } else {
             findBar.setVisibility(View.VISIBLE);
-            runFind(null);
+            refreshFindMatches();
             if (findField != null) {
                 findField.requestFocus();
                 android.view.inputmethod.InputMethodManager imm =
@@ -1616,6 +1653,7 @@ final class CodeEditor {
         findMatches.clear();
         findIndex = -1;
         if (findCount != null) findCount.setText("");
+        if (findField != null) findField.setText("");
         try {
             int caret = soraInput.getCursor().getLeft();
             io.github.rosemoe.sora.text.CharPosition pos =
@@ -1645,16 +1683,19 @@ final class CodeEditor {
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         field.setOnEditorActionListener((v, actionId, ev) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
-                runFind(1); // enter → next match
+                jumpToMatch(1); // enter → next match
                 return true;
             }
             return false;
         });
+        // Typing only re-scans and updates the counter. It must NOT select a
+        // match: Sora's setSelectionRegion() calls requestFocus(), which
+        // pulled the caret (and every following letter) into the editor.
         field.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(android.text.Editable s) {
-                runFind(null);
+                scheduleFindScan();
             }
         });
         findField = field;
@@ -1668,9 +1709,21 @@ final class CodeEditor {
         findCount.setPadding(dp(6), 0, dp(6), 0);
         bar.addView(findCount, new LinearLayout.LayoutParams(-2, -2));
 
-        TextView prev = findButton("\u2191", v -> runFind(-1));
+        findCaseButton = findButton("Aa", v -> {
+            findCaseSensitive = !findCaseSensitive;
+            findCaseButton.setTextColor(findCaseSensitive
+                ? Workspace.SHEET_GOLD : Workspace.COLOR_MUTED);
+            findQuery = "\u0000"; // force a re-scan with the new rule
+            refreshFindMatches();
+            refocusFindField();
+        });
+        findCaseButton.setTextSize(11);
+        findCaseButton.setTextColor(Workspace.COLOR_MUTED);
+        bar.addView(findCaseButton, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView prev = findButton("\u2191", v -> jumpToMatch(-1));
         bar.addView(prev, new LinearLayout.LayoutParams(-2, -2));
-        TextView next = findButton("\u2193", v -> runFind(1));
+        TextView next = findButton("\u2193", v -> jumpToMatch(1));
         bar.addView(next, new LinearLayout.LayoutParams(-2, -2));
         TextView close = findButton("\u2715", v -> closeFindBar());
         bar.addView(close, new LinearLayout.LayoutParams(-2, -2));
@@ -1691,12 +1744,40 @@ final class CodeEditor {
 
     /**
      * Plain-text search over the open file. Case-insensitive, no regex
-     * (safe for any input). Re-scan when the query changes; +1/-1 jumps to
-     * the next/previous match (wrapped). Selecting a match puts the caret
-     * there so the LINE jumps with it — searching for a line number text
-     * or any word works the same.
+     * (safe for any input). Typing re-scans and refreshes the counter only;
+     * Enter and the arrows jump to the next/previous match (wrapped). The
+     * field keeps focus the whole time so a full word can be typed.
      */
-    private void runFind(Integer step) {
+    private void jumpToMatch(int step) {
+        if (findField == null) return;
+        refreshFindMatches();
+        if (findMatches.isEmpty()) {
+            if (findCount != null) findCount.setText("0");
+            return;
+        }
+        findIndex += step;
+        if (findIndex < 0) findIndex = findMatches.size() - 1;
+        if (findIndex >= findMatches.size()) findIndex = 0;
+        if (findCount != null) {
+            findCount.setText((findIndex + 1) + "/" + findMatches.size());
+        }
+        int[] hit = findMatches.get(findIndex);
+        // select the match via (line, column) pairs — the API sora exposes
+        selectRange(hit[0], hit[1]);
+        // Sora's setSelectionRegion() grabbed the focus; take it back so the
+        // next letter still lands in the search field.
+        refocusFindField();
+    }
+
+    /** Debounced re-scan while the user types in the find field. */
+    private void scheduleFindScan() {
+        if (findField == null) return;
+        findField.removeCallbacks(findScanRunnable);
+        findField.postDelayed(findScanRunnable, 140);
+    }
+
+    /** Recomputes matches for the typed query. Never moves the caret. */
+    private void refreshFindMatches() {
         if (findField == null) return;
         String query = findField.getText().toString();
         if (!query.equals(findQuery)) {
@@ -1704,47 +1785,196 @@ final class CodeEditor {
             findMatches = findMatches(query);
             findIndex = findMatches.isEmpty() ? -1 : 0;
         }
-        if (findMatches.isEmpty()) {
-            if (findCount != null) findCount.setText("0");
-            return;
-        }
-        if (step != null) {
-            findIndex += step;
-            if (findIndex < 0) findIndex = findMatches.size() - 1;
-            if (findIndex >= findMatches.size()) findIndex = 0;
-        }
         if (findCount != null) {
-            findCount.setText((findIndex + 1) + "/" + findMatches.size());
+            findCount.setText(findMatches.isEmpty() ? "0"
+                : (findIndex + 1) + "/" + findMatches.size());
         }
-        int[] hit = findMatches.get(findIndex);
-        // select the match via (line, column) pairs — the API sora exposes
+    }
+
+    /** Selects a character range in the Sora document (find bar + replace window). */
+    void selectRange(int start, int end) {
         try {
-            io.github.rosemoe.sora.text.CharPosition start =
-                soraInput.getText().getIndexer().getCharPosition(hit[0]);
-            io.github.rosemoe.sora.text.CharPosition end =
-                soraInput.getText().getIndexer().getCharPosition(hit[1]);
-            soraInput.setSelectionRegion(start.line, start.column, end.line, end.column);
+            io.github.rosemoe.sora.text.CharPosition from =
+                soraInput.getText().getIndexer().getCharPosition(start);
+            io.github.rosemoe.sora.text.CharPosition to =
+                soraInput.getText().getIndexer().getCharPosition(end);
+            soraInput.setSelectionRegion(from.line, from.column, to.line, to.column);
         } catch (Exception ignored) {
         }
         // sora scrolls the caret into view on selection changes; the caret
         // IS the selected match, so that is the whole job.
     }
 
+    /** Puts typing focus back on the search field after a programmatic jump. */
+    private void refocusFindField() {
+        if (findField == null) return;
+        findField.post(() -> {
+            if (findBar == null || findBar.getVisibility() != View.VISIBLE
+                    || findField == null || findField.isFocused()) return;
+            if (findField.requestFocus()) {
+                android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                    activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(findField, 0);
+            }
+        });
+    }
+
+    /** Match ranges for a query; used by the floating find & replace window. */
+    java.util.ArrayList<int[]> matchesFor(String query, boolean caseSensitive) {
+        return scanMatches(query, caseSensitive);
+    }
+
+    /** Full document text (for the floating find & replace window). */
+    String documentText() {
+        return soraInput.getText().toString();
+    }
+
+    /** Replaces one character range; Sora fires the content-change event. */
+    void replaceRange(int start, int end, String replacement) {
+        try {
+            soraInput.getText().replace(start, end, replacement);
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Case-insensitive plain-text matches as {start, end} index pairs. */
     private java.util.ArrayList<int[]> findMatches(String query) {
+        return scanMatches(query, findCaseSensitive);
+    }
+
+    /** Plain-text scan that keeps indices stable in every locale. */
+    private java.util.ArrayList<int[]> scanMatches(
+            String query, boolean caseSensitive) {
         java.util.ArrayList<int[]> out = new java.util.ArrayList<>();
         if (query == null || query.isEmpty()) return out;
         String text = soraInput.getText().toString();
-        String hay = text.toLowerCase();
-        String needle = query.toLowerCase();
-        int from = 0;
-        while (out.size() < 2000) {
-            int at = hay.indexOf(needle, from);
-            if (at < 0) break;
-            out.add(new int[]{at, at + needle.length()});
-            from = at + Math.max(1, needle.length());
+        int n = text.length();
+        int m = query.length();
+        for (int i = 0; i + m <= n && out.size() < 2000; i++) {
+            if (text.regionMatches(!caseSensitive, i, query, 0, m)) {
+                out.add(new int[]{i, i + m});
+                i += Math.max(1, m) - 1;
+            }
         }
         return out;
+    }
+
+    // ------------------------------------------ node editor (CodeLove 1.4 port)
+
+    /** Workspace supplies the project storage for the active project. */
+    void setNodeStorageSource(NodeStorageSource source) {
+        this.nodeStorageSource = source;
+    }
+
+    boolean isNodeMode() { return nodeMode; }
+
+    /** Switches between the text editor and the node canvas for this file. */
+    void toggleNodeMode() {
+        if (nodeEditor == null) return;
+        if (!nodeMode) {
+            if (file == null) {
+                CodeLoveNotice.show(activity, R.string.cl_node_need_file);
+                return;
+            }
+            ProjectStorage storage = nodeStorageSource == null ? null : nodeStorageSource.storage();
+            if (storage == null) {
+                CodeLoveNotice.show(activity, R.string.cl_node_need_project);
+                return;
+            }
+            try {
+                String existing = storage.readNodeMetadata(file);
+                if (existing == null) {
+                    // A diagram may only be created for a file that is still
+                    // empty; otherwise the generated code would fight the
+                    // source already written by hand.
+                    if (!soraInput.getText().toString().trim().isEmpty()) {
+                        CodeLoveNotice.show(activity, R.string.cl_node_no_diagram);
+                        return;
+                    }
+                    File metadata = storage.nodeMetadata(file, false, true);
+                    if (metadata == null || !storage.writeText(metadata,
+                            NodeGraphStore.encode(new NodeGraph()))) {
+                        CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+                        return;
+                    }
+                }
+                EditorRecoveryStore.Target target = storage.recoveryTarget(file);
+                nodeStorage = storage;
+                nodeMode = true;
+                nodeEditor.setFile(file, target, storage, soraInput.getText().toString());
+                soraInput.setVisibility(View.GONE);
+                nodeEditor.setVisibility(View.VISIBLE);
+                nodeEditor.requestFocus();
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Cannot open node editor", error);
+                CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+            }
+        } else {
+            nodeMode = false;
+            nodeEditor.setVisibility(View.GONE);
+            soraInput.setVisibility(View.VISIBLE);
+            soraInput.requestFocus();
+        }
+        renderTabStrip();
+    }
+
+    /** Writes the generated Lua plus its diagram metadata, then reloads. */
+    private void saveNodeDiagram(NodeGraph graph, String previousMetadata) {
+        if (!nodeMode || file == null || nodeStorage == null || nodeEditor == null
+                || !nodeEditor.isCurrentGraph(graph) || previousMetadata == null
+                || nodeEditor.hasSourceConflict()) return;
+        if (dirty) {
+            CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
+            return;
+        }
+        try {
+            NodeGraph.Preview preview = graph.preview();
+            if (preview.invalidDeltaScope) {
+                CodeLoveNotice.show(activity, R.string.cl_node_delta_scope);
+                return;
+            }
+            String metadata = NodeGraphStore.encode(graph);
+            if (preview.tooLarge || preview.code.getBytes(
+                    java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES) {
+                CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
+                return;
+            }
+            File sidecar = nodeStorage.nodeMetadata(file, false, true);
+            if (sidecar == null || !nodeStorage.writeText(file, preview.code)
+                    || !nodeStorage.writeText(sidecar, metadata)) {
+                throw new IOException("Diagram save failed");
+            }
+            reloadNodeDocument();
+            CodeLoveNotice.success(activity, R.string.cl_node_saved);
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot save node diagram", error);
+            CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+        }
+    }
+
+    /** Reloads the active tab from storage without marking it dirty. */
+    private void reloadNodeDocument() {
+        TabState tab = file == null ? null : openTabs.get(file.getAbsolutePath());
+        if (tab == null) return;
+        String text;
+        try {
+            text = storage != null ? storage.readText(file, MAX_BYTES) : readText(file);
+        } catch (IOException error) {
+            return;
+        }
+        if (text == null) return;
+        loading = true;
+        try {
+            soraInput.setText(text);
+        } finally {
+            loading = false;
+        }
+        tab.text = text;
+        tab.original = text;
+        originalText = text;
+        dirty = false;
+        renderTabStrip();
     }
 
     // ------------------------------------------------ extra keys (v1.4.3 restore)
@@ -1826,6 +2056,15 @@ final class CodeEditor {
 
     /** Types a snippet at the caret (brackets, operators, indent). */
     void typeText(String s) {
+        // The extra-keys row belongs to whichever field has focus: with the
+        // find bar open, punctuation and letters keep building the query.
+        if (findBar != null && findBar.getVisibility() == View.VISIBLE
+                && findField != null && findField.isFocused()) {
+            int a = Math.max(0, findField.getSelectionStart());
+            int b = Math.max(a, findField.getSelectionEnd());
+            findField.getText().replace(a, b, s);
+            return;
+        }
         try {
             int pos = soraInput.getCursor().getLeft();
             io.github.rosemoe.sora.text.CharPosition at =

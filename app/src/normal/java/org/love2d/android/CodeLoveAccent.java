@@ -45,6 +45,15 @@ enum CodeLoveAccent {
         return blend(light ? 0xFFFFFFFF : 0xFF0A0A0E, color(light), light ? 16 : 20);
     }
 
+    /** Tonal action colors, separate from solid checkbox and selection colors. */
+    static int actionBackground(boolean light, int accent) {
+        return blend(light ? 0xFFFFFFFF : 0xFF151822, accent, light ? 12 : 20);
+    }
+
+    static int actionText(boolean light, int accent) {
+        return light ? blend(accent, 0xFF000000, 15) : accent;
+    }
+
     int pressedBackground(boolean light) {
         if (this == PURPLE) return light ? 0xFFE4D8FA : 0xFF332848;
         return blend(light ? 0xFFFFFFFF : 0xFF0A0A0E, color(light), light ? 23 : 25);

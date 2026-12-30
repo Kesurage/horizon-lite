@@ -93,6 +93,15 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return displayName;
     }
 
+    /** Project identity, reused by the node editor's own storage view. */
+    android.net.Uri treeUri() {
+        return treeUri;
+    }
+
+    String rootDocumentId() {
+        return rootDocumentId;
+    }
+
     synchronized boolean contains(File file) {
         if (file == null) return false;
         String root = syntheticRoot.getAbsolutePath();

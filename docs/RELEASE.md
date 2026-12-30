@@ -1,5 +1,46 @@
 # Release notes & signing
 
+## v1.5.1 (find & replace remaster, node editor, data fixes)
+
+- FIND: typing in the find bar no longer jumps into the editor. The root
+  cause was Sora's `setSelectionRegion()`, which calls `requestFocus()` on
+  the editor; every keystroke re-scanned and selected a match, so the second
+  letter landed in the document. Typing now only re-scans and updates the
+  counter, Enter and the arrows jump to a match and then hand focus back to
+  the field, the extra-keys row types into the find field while it is
+  focused, and a real tap on the editor is still allowed to take focus.
+- REPLACE: a new header button (separate from SEARCH) opens a floating,
+  draggable, collapsible Find & Replace window with two sections — the code
+  to find and what to replace it with — plus Replace, Replace All, a case
+  toggle and a live match counter. Replacements go through Sora's content
+  model, so dirty tracking, autosave and undo keep working.
+- NODE EDITOR: the CodeLove 1.4 node system is ported — NodeGraph,
+  NodeEditorView (canvas, toolbar, zoom), NodeEditorCatalog,
+  NodeParameterDialogs (typed properties, volume/RGBA scrubbing),
+  NodeAssetPicker/Preview, NodeGraphicPreview and NodePhysicsPreview, with
+  ProjectStorage, EditorRecoveryStore and the local/SAF file access classes
+  they depend on. The new NODES header button switches the open Lua file
+  between the text editor and its diagram; diagrams are stored as
+  `.codelove/…/*.node` companions in the project and their generated Lua is
+  written back through the same storage path the editor uses.
+- ROADMAP: Settings gains "Next update (TODO list)", a visible plan for the
+  next major release — a visual editor ported from LÖVE Forge, layout
+  adjustments, lighting 2.0, a physics editor, Workshop 2.0, the export
+  pipeline, a performance pass and project-wide code data tools.
+- CODE DATA: the horizons save serializer no longer loses the named fields
+  of mixed tables, no longer recurses forever on circular references, and
+  no longer writes NaN/infinity (which produced save files that could never
+  be loaded). Save loading runs the chunk in an empty environment so a
+  tampered file cannot reach the game's globals. hump/class was made
+  Lua 5.4-safe (the loop variable is const there).
+- RENDER: the chunk canvas cache releases evicted GPU textures immediately
+  instead of waiting for the GC, refuses to cache chunks larger than 2048 px
+  (drawn directly instead of risking an oversized mobile texture), and the
+  ambient/shadow color resets use the 0..1 range LÖVE expects.
+- UPSTREAM: 261 node-editor strings merged in EN/ES/PT from CodeLove 1.4,
+  plus ExportArtifactPolicy, LocalProjectManager/MediaProvider and the
+  CodeLoveModal checkbox row the node dialogs use.
+
 ## v1.5.0 (LÖVE 12 sync, console, workshop checker, lighting)
 
 - ENGINE: the pinned LÖVE 12.0-dev runtime moves from ad0304f2 to cd273035
