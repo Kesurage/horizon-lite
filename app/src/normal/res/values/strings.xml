@@ -577,7 +577,7 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_node_zoom_in">Zoom in</string>
     <string name="cl_node_zoom_out">Zoom out</string>
     <string name="cl_node_help_title">How the node editor works</string>
-    <string name="cl_node_help_add">It works like Blender's node editor: tap + to open the catalog and add a node.</string>
+    <string name="cl_node_help_add">It works like Blender\'s node editor: tap + to open the catalog and add a node.</string>
     <string name="cl_node_help_connect">Drag from a port on the right side of a node to an input on another node to connect them.</string>
     <string name="cl_node_help_drop">Drop a wire on empty space to create a connected node right there.</string>
     <string name="cl_node_help_edit">Tap a node once to select it, tap it again to edit its values inline.</string>
