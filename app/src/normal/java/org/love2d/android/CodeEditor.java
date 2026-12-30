@@ -89,9 +89,7 @@ final class CodeEditor {
     private final View headerSpacer;
     private final TextView title;
     private final LinearLayout emptyState;
-    private final View footerDivider;
     private final View headerDivider;
-    private final TextView closeButton;
     private final TextView emptyTitle;
     private final TextView filesMenuButton;
     private final HorizontalScrollView tabsScroller;
@@ -105,8 +103,26 @@ final class CodeEditor {
     private final CodeLoveLuaOutdent soraOutdent;
     private final CodeLovePairedDeletion soraPairedDeletion;
     private final CodeLoveClosingOvertype soraClosingOvertype;
-    private final LinearLayout footer;
-    private final View footerSpacer;
+
+    // ---- adaptive tools row: CODE | NODES | FORGE + SEARCH + REPLACE ----
+    /** Editor modes: plain text, CodeLove node graph, LoveForge scene editor. */
+    static final int MODE_CODE = 0;
+    static final int MODE_NODES = 1;
+    static final int MODE_FORGE = 2;
+    interface Tools {
+        void onMode(int mode);
+        void onSearch();
+        void onReplace();
+    }
+    private final HorizontalScrollView toolsScroller;
+    private final LinearLayout toolsRow;
+    private final TextView modeCodeButton;
+    private final TextView modeNodesButton;
+    private final TextView modeForgeButton;
+    private final TextView toolSearchButton;
+    private final TextView toolReplaceButton;
+    private Tools tools;
+    private int activeMode = MODE_CODE;
 
     // ---- Console (v1.5.0: Source-engine style) ------------------------
     // Output buffer + a real command line: `>` prompt, history with the
@@ -236,7 +252,11 @@ final class CodeEditor {
         title.setTextSize(15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
+        // Long file names scroll instead of pushing the header buttons off
+        // the screen — the buttons keep their fixed width.
+        title.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        title.setMarqueeRepeatLimit(-1);
+        title.setSelected(true);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // No vertical, o titulo tem largura natural e este espaco flexivel
         // ancora o Play no extremo direito sem deslocar o nome do arquivo.
@@ -245,28 +265,30 @@ final class CodeEditor {
         header.addView(headerSpacer, new LinearLayout.LayoutParams(
             0, dp(1), 1f));
 
-        // ---- rodape: expandir e fechar (ficam perto dos dedos) ----
-        footer = new LinearLayout(activity);
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-
-        // Reserva o espaco entre os controles do projeto e o botao de fechar.
-        footerSpacer = new View(activity);
-        footer.addView(footerSpacer, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-
-        closeButton = new TextView(activity);
-        TextView close = closeButton;
-        close.setText("\u00D7");
-        close.setGravity(Gravity.CENTER);
-        close.setTextColor(Workspace.COLOR_TEXT);
-        close.setTextSize(24);
-        close.setBackground(box(Workspace.COLOR_FIELD, 12, false));
-        close.setOnClickListener(v -> close());
-        footer.addView(close, new LinearLayout.LayoutParams(dp(52), dp(44)));
-
         view.addView(header, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // ---- adaptive tools row: editor modes + find/replace -------------
+        // The bottom bar is gone: close (X) lives at the top, and the modes
+        // get their own row so a long title can never squeeze them out.
+        toolsScroller = new HorizontalScrollView(activity);
+        toolsScroller.setHorizontalScrollBarEnabled(false);
+        toolsRow = new LinearLayout(activity);
+        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
+        toolsRow.setGravity(Gravity.CENTER_VERTICAL);
+        toolsRow.setPadding(dp(4), dp(3), dp(4), dp(3));
+        modeCodeButton = modeButton("CODE", MODE_CODE);
+        modeNodesButton = modeButton("NODES", MODE_NODES);
+        modeForgeButton = modeButton("FORGE", MODE_FORGE);
+        toolSearchButton = toolButton("SEARCH", () -> { if (tools != null) tools.onSearch(); });
+        toolReplaceButton = toolButton("REPLACE", () -> { if (tools != null) tools.onReplace(); });
+        toolsScroller.addView(toolsRow, new ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+        toolsLp.setMargins(0, dp(4), 0, 0);
+        view.addView(toolsScroller, toolsLp);
+        styleTools();
 
         // Abas representam apenas os arquivos abertos, nao todos de uma pasta.
         tabsRow = new LinearLayout(activity);
@@ -405,16 +427,6 @@ final class CodeEditor {
         // report. All log lines route through appendLog (auto-scrolled,
         // 200-line cap) — v1.0.2 fixes included.
         applyHudChrome();
-
-        // Rodape (expandir / fechar), logo acima do teclado quando ele esta aberto.
-        footerDivider = new View(activity);
-        footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
-        LinearLayout.LayoutParams footerDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        footerDividerLp.setMargins(0, dp(6), 0, dp(8));
-        view.addView(footerDivider, footerDividerLp);
-        view.addView(footer, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // v1.4.3 restore: Termux-style symbol toolbar, always last (bottom
         // bezel) — caret arrows first (move the typer), then code punctuation.
@@ -850,6 +862,7 @@ final class CodeEditor {
 
     /** Refresh localized editor chrome without replacing the document. */
     void applyLanguage() {
+        if (nodeEditor != null) nodeEditor.applyLanguage();
         filesMenuButton.setContentDescription(activity.getString(R.string.cl_open_files));
         emptyTitle.setText(activity.getString(R.string.cl_empty_open));
         emptyHint.setText(activity.getString(verticalTabsLayout
@@ -864,14 +877,12 @@ final class CodeEditor {
         filesMenuButton.setTextColor(Workspace.COLOR_TEXT);
         filesMenuButton.setBackground(box(Workspace.COLOR_FIELD, 10, false));
         title.setTextColor(Workspace.COLOR_TEXT);
-        closeButton.setTextColor(Workspace.COLOR_TEXT);
-        closeButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
         tabsScroller.setBackgroundColor(Workspace.isLightTheme()
             ? Workspace.COLOR_FIELD : Workspace.SHEET_CONTROL_TOP);
         headerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
-        footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
         emptyTitle.setTextColor(Workspace.COLOR_TEXT);
         emptyHint.setTextColor(Workspace.COLOR_MUTED);
+        styleTools();
         // v1.4.3 restore: find bar + extra keys follow the live palette.
         if (findBar != null) findBar.setBackgroundColor(Workspace.SHEET_CONTROL_TOP);
         if (findField != null) {
@@ -896,15 +907,76 @@ final class CodeEditor {
         header.addView(control, params);
     }
 
-    /** Adiciona um controle na barra inferior, antes do espaco e do botao de fechar. */
-    void addFooterControl(View control, int widthDp, int gapDp) {
-        int index = footer.indexOfChild(footerSpacer);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-            dp(widthDp), dp(44));
-        if (gapDp > 0) {
-            params.setMargins(dp(gapDp), 0, 0, 0);
+    // ------------------------------------------------ adaptive tools row
+
+    /** Workspace wires the mode and find/replace actions here. */
+    void setTools(Tools listener) {
+        this.tools = listener;
+    }
+
+    /** Highlights CODE / NODES / FORGE so the row always shows the live mode. */
+    void setActiveMode(int mode) {
+        activeMode = mode;
+        styleTools();
+    }
+
+    private TextView modeButton(String label, int mode) {
+        TextView button = new TextView(activity);
+        button.setText(label);
+        button.setTextSize(9);
+        button.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(10), 0, dp(10), 0);
+        HorizonsKit.hudPress(button);
+        button.setOnClickListener(v -> {
+            if (tools != null) tools.onMode(mode);
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -1);
+        params.rightMargin = dp(4);
+        toolsRow.addView(button, params);
+        return button;
+    }
+
+    private TextView toolButton(String label, Runnable action) {
+        TextView button = new TextView(activity);
+        button.setText(label);
+        button.setTextSize(9);
+        button.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(10), 0, dp(10), 0);
+        HorizonsKit.hudPress(button);
+        button.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -1);
+        params.leftMargin = dp(4);
+        toolsRow.addView(button, params);
+        return button;
+    }
+
+    /** Re-paints the row for the active mode and the current theme. */
+    private void styleTools() {
+        styleMode(modeCodeButton, activeMode == MODE_CODE);
+        styleMode(modeNodesButton, activeMode == MODE_NODES);
+        styleMode(modeForgeButton, activeMode == MODE_FORGE);
+        styleTool(toolSearchButton);
+        styleTool(toolReplaceButton);
+        if (toolsScroller != null) {
+            toolsScroller.setBackgroundColor(Workspace.isLightTheme()
+                ? Workspace.COLOR_FIELD : Workspace.SHEET_CONTROL_TOP);
         }
-        footer.addView(control, index, params);
+    }
+
+    private void styleMode(TextView button, boolean active) {
+        if (button == null) return;
+        button.setTextColor(active ? Workspace.actionText(Workspace.COLOR_FOLDER)
+            : Workspace.COLOR_MUTED);
+        button.setBackground(box(active ? Workspace.actionBackground(Workspace.COLOR_FOLDER)
+            : Workspace.COLOR_FIELD, 8, false));
+    }
+
+    private void styleTool(TextView button) {
+        if (button == null) return;
+        button.setTextColor(Workspace.COLOR_TEXT);
+        button.setBackground(box(Workspace.COLOR_FIELD, 8, false));
     }
 
     boolean isOpen() {
@@ -959,7 +1031,9 @@ final class CodeEditor {
 
         // Conserva o cabecalho horizontal: sem menu e com o titulo flexivel.
         if (vertical) {
-            title.setMaxWidth(dp(210));
+            // Portrait: keep the title narrow so save/run/close always fit;
+            // long names marquee instead of pushing the buttons off-screen.
+            title.setMaxWidth(dp(116));
             title.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -979,8 +1053,8 @@ final class CodeEditor {
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         emptyState.setVisibility(noFile ? View.VISIBLE : View.GONE);
         soraInput.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        footerDivider.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        footer.setVisibility(noFile ? View.GONE : View.VISIBLE);
+        // The mode/find row only makes sense with an open document.
+        toolsScroller.setVisibility(noFile ? View.GONE : View.VISIBLE);
         if (noFile) title.setText("Horizon-Lite");
     }
 
@@ -1916,6 +1990,7 @@ final class CodeEditor {
             soraInput.setVisibility(View.VISIBLE);
             soraInput.requestFocus();
         }
+        setActiveMode(nodeMode ? MODE_NODES : MODE_CODE);
         renderTabStrip();
     }
 

@@ -1,0 +1,204 @@
+/*
+ * horizons-lite — LoveForge scene model.
+ *
+ * A scene is a small list of entities (rectangles, circles, images) with a
+ * transform. It round-trips through a plain Lua table so the game can load
+ * it with require() and draw it with lib/horizons/forge.lua. The parser is
+ * deliberately strict: it reads exactly the shape toLua() writes, so a
+ * hand-edited file either parses or fails loudly instead of loading junk.
+ *
+ * Based on the CodeLove editor (GPL-3.0), part of horizons-lite.
+ */
+
+package org.love2d.android;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** A LoveForge scene: named entities with transforms, stored as Lua. */
+final class ForgeScene {
+    static final String TYPE_RECT = "rect";
+    static final String TYPE_CIRCLE = "circle";
+    static final String TYPE_IMAGE = "image";
+
+    /** One visual object on the canvas. */
+    static final class Entity {
+        String name = "object";
+        String type = TYPE_RECT;
+        float x;
+        float y;
+        float w = 96f;
+        float h = 64f;
+        float rotation;
+        float sx = 1f;
+        float sy = 1f;
+        /** Hex RRGGBB, as written to Lua. */
+        String color = "7AA2F7";
+        /** Project-relative image path, empty for shapes. */
+        String image = "";
+        int layer = 1;
+
+        Entity copy() {
+            Entity entity = new Entity();
+            entity.name = name;
+            entity.type = type;
+            entity.x = x;
+            entity.y = y;
+            entity.w = w;
+            entity.h = h;
+            entity.rotation = rotation;
+            entity.sx = sx;
+            entity.sy = sy;
+            entity.color = color;
+            entity.image = image;
+            entity.layer = layer;
+            return entity;
+        }
+    }
+
+    String name = "scene1";
+    final ArrayList<Entity> entities = new ArrayList<>();
+
+    /** Adds a default rectangle near the centre of the canvas. */
+    Entity addEntity(String type) {
+        Entity entity = new Entity();
+        entity.type = type;
+        entity.name = uniqueName(type);
+        if (TYPE_CIRCLE.equals(type)) {
+            entity.w = 64f;
+            entity.h = 64f;
+        } else if (TYPE_IMAGE.equals(type)) {
+            entity.w = 128f;
+            entity.h = 128f;
+        }
+        entities.add(entity);
+        return entity;
+    }
+
+    private String uniqueName(String base) {
+        String candidate = base;
+        int index = 1;
+        while (find(candidate) != null) {
+            index++;
+            candidate = base + index;
+        }
+        return candidate;
+    }
+
+    Entity find(String entityName) {
+        for (Entity entity : entities) {
+            if (entity.name.equals(entityName)) return entity;
+        }
+        return null;
+    }
+
+    /** Entities in drawing order (layer, then insertion order). */
+    List<Entity> drawOrder() {
+        ArrayList<Entity> ordered = new ArrayList<>(entities);
+        ordered.sort((a, b) -> Integer.compare(a.layer, b.layer));
+        return ordered;
+    }
+
+    // ------------------------------------------------------------- Lua codec
+
+    /** Parses the exact shape toLua() writes. */
+    static ForgeScene parse(String lua, String fallbackName) {
+        ForgeScene scene = new ForgeScene();
+        scene.name = fallbackName;
+        if (lua == null) return scene;
+        for (String line : lua.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("name") && scene.name.equals(fallbackName)) {
+                String value = stringValue(trimmed, "name");
+                if (!value.isEmpty()) scene.name = value;
+            } else if (trimmed.startsWith("{") && trimmed.contains("name=")) {
+                Entity entity = new Entity();
+                entity.name = stringValue(trimmed, "name");
+                String type = stringValue(trimmed, "type");
+                if (!type.isEmpty()) entity.type = type;
+                entity.x = floatValue(trimmed, "x", 0f);
+                entity.y = floatValue(trimmed, "y", 0f);
+                entity.w = floatValue(trimmed, "w", 96f);
+                entity.h = floatValue(trimmed, "h", 64f);
+                entity.rotation = floatValue(trimmed, "rotation", 0f);
+                entity.sx = floatValue(trimmed, "sx", 1f);
+                entity.sy = floatValue(trimmed, "sy", 1f);
+                String color = stringValue(trimmed, "color");
+                if (!color.isEmpty()) entity.color = color;
+                entity.image = stringValue(trimmed, "image");
+                entity.layer = (int) floatValue(trimmed, "layer", 1f);
+                if (entity.name.isEmpty()) entity.name = "object";
+                scene.entities.add(entity);
+            }
+        }
+        return scene;
+    }
+
+    private static String stringValue(String line, String key) {
+        String marker = key + "=\"";
+        int at = line.indexOf(marker);
+        if (at < 0) return "";
+        int start = at + marker.length();
+        int end = line.indexOf('"', start);
+        if (end < 0) return "";
+        return line.substring(start, end);
+    }
+
+    private static float floatValue(String line, String key, float fallback) {
+        String marker = key + "=";
+        int at = line.indexOf(marker);
+        if (at < 0) return fallback;
+        int start = at + marker.length();
+        int end = start;
+        while (end < line.length() && (Character.isDigit(line.charAt(end))
+                || line.charAt(end) == '-' || line.charAt(end) == '.'
+                || line.charAt(end) == 'e' || line.charAt(end) == 'E'
+                || line.charAt(end) == '+')) {
+            end++;
+        }
+        try {
+            return Float.parseFloat(line.substring(start, end));
+        } catch (NumberFormatException error) {
+            return fallback;
+        }
+    }
+
+    /** Writes the Lua table the game loads with require(). */
+    String toLua() {
+        StringBuilder out = new StringBuilder();
+        out.append("-- LoveForge scene (horizons-lite)\n");
+        out.append("-- Draw with: local forge = require(\"lib.horizons.forge\"); forge.draw(scene)\n");
+        out.append("return {\n");
+        out.append("\tname = \"").append(name).append("\",\n");
+        out.append("\tentities = {\n");
+        for (Entity entity : entities) {
+            out.append("\t\t{ name=\"").append(escape(entity.name))
+                .append("\", type=\"").append(entity.type)
+                .append("\", x=").append(num(entity.x))
+                .append(", y=").append(num(entity.y))
+                .append(", w=").append(num(entity.w))
+                .append(", h=").append(num(entity.h))
+                .append(", rotation=").append(num(entity.rotation))
+                .append(", sx=").append(num(entity.sx))
+                .append(", sy=").append(num(entity.sy))
+                .append(", color=\"").append(entity.color)
+                .append("\", image=\"").append(escape(entity.image))
+                .append("\", layer=").append(entity.layer).append(" },\n");
+        }
+        out.append("\t},\n");
+        out.append("}\n");
+        return out.toString();
+    }
+
+    private static String escape(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private static String num(float value) {
+        if (value == Math.rint(value) && !Float.isInfinite(value)) {
+            return Integer.toString((int) value);
+        }
+        return String.format(Locale.ROOT, "%.2f", value);
+    }
+}

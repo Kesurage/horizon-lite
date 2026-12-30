@@ -1,5 +1,38 @@
 # Release notes & signing
 
+## v1.6.0 (three editor modes, LoveForge window, adaptive chrome)
+
+- MODES: the editor now has three separate surfaces — CODE (plain text),
+  NODES (the CodeLove 1.4 node graph) and FORGE (a LoveForge-style visual
+  scene editor). A new adaptive tools row under the title switches between
+  them and always highlights the live mode, so the buttons follow every
+  change in the editor.
+- LOVEFORGE WINDOW: a full-screen scene editor of its own (GDevelop style):
+  a panning/zooming canvas with a grid, draggable rect/circle/image objects,
+  pinch zoom, tap selection, a properties panel (name, type, X/Y/W/H,
+  rotation, scale, layer, colour, image path) and scene management
+  (+ NEW SCENE, chooser). Scenes are saved as plain Lua tables under
+  forge/<scene>.lua and drawn in the game with the new
+  lib/horizons/forge.lua (require the scene, forge.draw(scene)).
+- CHROME: the bottom bar is gone — it only held a duplicate close button
+  and wasted a row. The top cancel (X) is now always visible: file names
+  marquee-scroll instead of pushing the buttons off-screen, and in portrait
+  the title is capped so save/run/close always fit. The find bar and the
+  floating find & replace window keep working from the tools row.
+- NODE EDITOR FIX: the node editor only worked for projects opened through
+  the Storage Access Framework. Projects created in the app's local games
+  folder now get a local project storage, so NODES opens on them too.
+- LIGHTING: new lib/horizons/lighting.lua — low/medium/high presets
+  (ambient darkness, light budget, shadows), distance culling that removes
+  off-screen lights from the light world and re-adds them when they return,
+  and a graceful fallback when the lighter plugin is not installed.
+- LIGHTING (plugins): the bundled lighter/shadows shims from v1.5.0 stay,
+  so the LÖVE 12 stencil deprecation overlay never appears.
+- ROADMAP: the TODO list now reflects what landed (node editor, Forge
+  window, adaptive chrome, lighting presets) and what is next (animation
+  tracks and tile painting, normal maps, physics editor, Workshop 2.0,
+  export pipeline, performance, code data tools).
+
 ## v1.5.1 (find & replace remaster, node editor, data fixes)
 
 - FIND: typing in the find bar no longer jumps into the editor. The root

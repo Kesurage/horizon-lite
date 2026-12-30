@@ -273,11 +273,9 @@ public final class Workspace {
     private TextView projectTitle;
     private WorkspaceIconView saveIcon;
     private LinearLayout headerSaveButton;
-    private LinearLayout headerSearchButton;
-    private LinearLayout headerReplaceButton;
-    private LinearLayout headerNodesButton;
     private LinearLayout headerCancelButton;
     private FindReplaceWindow findReplace;
+    private ForgeWindow forgeWindow;
     private ProjectStorage nodeProjectStorage;
     private String nodeProjectStorageKey;
     private WorkspaceIconView saveCancelIcon;
@@ -409,7 +407,7 @@ public final class Workspace {
     /** Project storage for the node editor, cached per project identity. */
     private ProjectStorage nodeProjectStorage() {
         DirectSafStorage saf = activeSafStorage;
-        if (saf == null) return null;
+        if (saf == null) return localNodeProjectStorage();
         String key = saf.treeUri() + "#" + saf.rootDocumentId();
         if (nodeProjectStorage != null && key.equals(nodeProjectStorageKey)) {
             return nodeProjectStorage;
@@ -421,6 +419,240 @@ public final class Workspace {
             return nodeProjectStorage;
         } catch (RuntimeException error) {
             return null;
+        }
+    }
+
+    /** Local projects (gamesDir) get a storage rooted at the project folder. */
+    private ProjectStorage localNodeProjectStorage() {
+        File local = activeProject;
+        if (local == null || !local.isDirectory()) return null;
+        String key = "local:" + local.getAbsolutePath();
+        if (nodeProjectStorage != null && key.equals(nodeProjectStorageKey)) {
+            return nodeProjectStorage;
+        }
+        try {
+            ProjectStorage storage = ProjectStorage.local(activity, local);
+            nodeProjectStorage = storage;
+            nodeProjectStorageKey = key;
+            return storage;
+        } catch (IOException | RuntimeException error) {
+            return null;
+        }
+    }
+
+    /** Switches the editor between CODE, NODES and the LoveForge window. */
+    private void applyEditorMode(int mode) {
+        if (mode == CodeEditor.MODE_FORGE) {
+            if (editor.isNodeMode()) editor.toggleNodeMode();
+            openForge();
+            editor.setActiveMode(CodeEditor.MODE_FORGE);
+            return;
+        }
+        if (forgeWindow != null) forgeWindow.hide();
+        boolean wantNodes = mode == CodeEditor.MODE_NODES;
+        if (editor.isNodeMode() != wantNodes) editor.toggleNodeMode();
+        editor.setActiveMode(editor.isNodeMode()
+            ? CodeEditor.MODE_NODES : CodeEditor.MODE_CODE);
+    }
+
+    /** Opens the LoveForge scene editor as its own full-screen window. */
+    private void openForge() {
+        if (forgeWindow == null) {
+            forgeWindow = new ForgeWindow(activity, root, forgeStorage());
+            forgeWindow.setCloseListener(() ->
+                editor.setActiveMode(editor.isNodeMode()
+                    ? CodeEditor.MODE_NODES : CodeEditor.MODE_CODE));
+        }
+        forgeWindow.show();
+    }
+
+    /** Project access for the Forge window (SAF tree or plain folder). */
+    private ForgeWindow.Storage forgeStorage() {
+        return new ForgeWindow.Storage() {
+            @Override public String read(String rel) {
+                return readProjectFile(rel);
+            }
+
+            @Override public boolean write(String rel, String text) {
+                return writeProjectFile(rel, text);
+            }
+
+            @Override public java.util.List<String> listScenes() {
+                return listProjectLuaNames("forge");
+            }
+
+            @Override public android.graphics.Bitmap image(String rel) {
+                return decodeProjectImage(rel);
+            }
+
+            @Override public boolean ensureRuntime() {
+                return ensureForgeRuntime();
+            }
+        };
+    }
+
+    private File projectRootDir() {
+        if (activeSafStorage != null) return activeSafStorage.getRoot();
+        return activeProject != null && activeProject.isDirectory() ? activeProject : null;
+    }
+
+    private String readProjectFile(String rel) {
+        File rootDir = projectRootDir();
+        if (rootDir == null) return null;
+        File file = new File(rootDir, rel);
+        try {
+            if (activeSafStorage != null && activeSafStorage.contains(file)) {
+                return activeSafStorage.isFile(file)
+                    ? activeSafStorage.readText(file, 512L * 1024L) : null;
+            }
+            if (!file.isFile()) return null;
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                byte[] data = new byte[(int) file.length()];
+                int read = 0;
+                while (read < data.length) {
+                    int count = in.read(data, read, data.length - read);
+                    if (count < 0) break;
+                    read += count;
+                }
+                return new String(data, 0, read, java.nio.charset.StandardCharsets.UTF_8);
+            }
+        } catch (IOException error) {
+            return null;
+        }
+    }
+
+    private boolean writeProjectFile(String rel, String text) {
+        File rootDir = projectRootDir();
+        if (rootDir == null) return false;
+        int slash = rel.lastIndexOf('/');
+        String parentRel = slash < 0 ? "" : rel.substring(0, slash);
+        String name = slash < 0 ? rel : rel.substring(slash + 1);
+        File folder = parentRel.isEmpty() ? rootDir : ensureProjectFolder(rootDir, parentRel);
+        if (folder == null || name.isEmpty()) return false;
+        File target = new File(folder, name);
+        try {
+            if (activeSafStorage != null && activeSafStorage.contains(folder)) {
+                if (!projectChildExists(folder, name)) {
+                    activeSafStorage.createFile(folder, name);
+                }
+                return activeSafStorage.writeText(target, text);
+            }
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(target)) {
+                out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                return true;
+            }
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
+    /** Walks/creates the folders of a project-relative path. */
+    private File ensureProjectFolder(File base, String rel) {
+        File current = base;
+        for (String segment : rel.split("/")) {
+            if (segment.isEmpty()) continue;
+            File next = new File(current, segment);
+            try {
+                if (activeSafStorage != null && activeSafStorage.contains(current)) {
+                    boolean found = false;
+                    for (DirectSafStorage.Entry entry : activeSafStorage.list(current)) {
+                        if (entry.directory && entry.name.equals(segment)) {
+                            next = entry.file;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) next = activeSafStorage.createDirectory(current, segment).file;
+                } else if (!next.isDirectory() && !next.mkdirs()) {
+                    return null;
+                }
+            } catch (IOException error) {
+                return null;
+            }
+            current = next;
+        }
+        return current;
+    }
+
+    private boolean projectChildExists(File folder, String name) {
+        try {
+            if (activeSafStorage != null && activeSafStorage.contains(folder)) {
+                for (DirectSafStorage.Entry entry : activeSafStorage.list(folder)) {
+                    if (!entry.directory && entry.name.equals(name)) return true;
+                }
+                return false;
+            }
+            String[] names = folder.list();
+            if (names == null) return false;
+            for (String candidate : names) {
+                if (candidate.equals(name)) return true;
+            }
+            return false;
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
+    private java.util.List<String> listProjectLuaNames(String dirRel) {
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        File rootDir = projectRootDir();
+        if (rootDir == null) return names;
+        File dir = new File(rootDir, dirRel);
+        try {
+            if (activeSafStorage != null && activeSafStorage.contains(dir)
+                    && activeSafStorage.isDirectory(dir)) {
+                for (DirectSafStorage.Entry entry : activeSafStorage.list(dir)) {
+                    if (!entry.directory && entry.name.endsWith(".lua")) {
+                        names.add(entry.name.substring(0, entry.name.length() - 4));
+                    }
+                }
+            } else if (dir.isDirectory()) {
+                String[] files = dir.list();
+                if (files != null) {
+                    for (String file : files) {
+                        if (file.endsWith(".lua")) names.add(file.substring(0, file.length() - 4));
+                    }
+                }
+            }
+        } catch (IOException error) {
+            return names;
+        }
+        java.util.Collections.sort(names);
+        return names;
+    }
+
+    private android.graphics.Bitmap decodeProjectImage(String rel) {
+        File rootDir = projectRootDir();
+        if (rootDir == null || rel == null || rel.isEmpty()) return null;
+        File file = new File(rootDir, rel);
+        try {
+            if (activeSafStorage != null && activeSafStorage.contains(file)) {
+                try (java.io.InputStream in = activeSafStorage.openRead(file)) {
+                    return android.graphics.BitmapFactory.decodeStream(in);
+                }
+            }
+            if (!file.isFile()) return null;
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                return android.graphics.BitmapFactory.decodeStream(in);
+            }
+        } catch (IOException | RuntimeException error) {
+            return null;
+        }
+    }
+
+    /** Copies lib/horizons/forge.lua into the project when missing. */
+    private boolean ensureForgeRuntime() {
+        if (readProjectFile("lib/horizons/forge.lua") != null) return true;
+        try (java.io.InputStream in = activity.getAssets()
+                .open("horizons-template/lib/horizons/forge.lua")) {
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = in.read(chunk)) > 0) buffer.write(chunk, 0, count);
+            return writeProjectFile("lib/horizons/forge.lua",
+                buffer.toString("UTF-8"));
+        } catch (IOException error) {
+            return false;
         }
     }
 
@@ -806,39 +1038,6 @@ public final class Workspace {
         bindLanguage(() -> setButtonHint(headerSaveButton, activity.getString(R.string.cl_save_codelove)));
         headerSaveButton.setOnClickListener(v -> saveCurrentFile());
 
-        // SEARCH beside RUN — toggles the editor's in-file find bar.
-        headerSearchButton = new LinearLayout(activity);
-        headerSearchButton.setGravity(Gravity.CENTER);
-        bindAppearance(() -> headerSearchButton.setBackground(box(COLOR_FIELD, 10, false)));
-        headerSearchButton.addView(appearanceIcon(WorkspaceIconView.SEARCH, () -> COLOR_TEXT),
-            new LinearLayout.LayoutParams(dp(20), dp(20)));
-        bindLanguage(() -> setButtonHint(headerSearchButton, activity.getString(R.string.cl_search_in_file)));
-        headerSearchButton.setOnClickListener(v -> editor.toggleFindBar());
-
-        // REPLACE opens the floating find & replace window — a separate
-        // button from SEARCH because it is a separate surface.
-        headerReplaceButton = new LinearLayout(activity);
-        headerReplaceButton.setGravity(Gravity.CENTER);
-        bindAppearance(() -> headerReplaceButton.setBackground(box(COLOR_FIELD, 10, false)));
-        headerReplaceButton.addView(appearanceIcon(WorkspaceIconView.REPLACE, () -> COLOR_TEXT),
-            new LinearLayout.LayoutParams(dp(20), dp(20)));
-        bindLanguage(() -> setButtonHint(headerReplaceButton,
-            activity.getString(R.string.cl_find_replace)));
-        headerReplaceButton.setOnClickListener(v -> {
-            if (findReplace == null) findReplace = new FindReplaceWindow(activity, root, editor);
-            findReplace.toggle();
-        });
-
-        // NODES toggles the CodeLove 1.4 node editor for the open file.
-        headerNodesButton = new LinearLayout(activity);
-        headerNodesButton.setGravity(Gravity.CENTER);
-        bindAppearance(() -> headerNodesButton.setBackground(box(COLOR_FIELD, 10, false)));
-        headerNodesButton.addView(appearanceIcon(WorkspaceIconView.NODE, () -> COLOR_TEXT),
-            new LinearLayout.LayoutParams(dp(20), dp(20)));
-        bindLanguage(() -> setButtonHint(headerNodesButton,
-            activity.getString(R.string.cl_node_title)));
-        headerNodesButton.setOnClickListener(v -> editor.toggleNodeMode());
-
         // CANCEL closes the open file / active tab (top bar, not footer).
         saveCancelIcon = appearanceIcon(WorkspaceIconView.CLOSE, () -> COLOR_TEXT);
         headerCancelButton = new LinearLayout(activity);
@@ -952,9 +1151,23 @@ public final class Workspace {
         // all four at the top of the editor (save no longer in the footer).
         editor.addHeaderControl(headerSaveButton, 42, 0);
         editor.addHeaderControl(headerPlayButton, 42, 8);
-        editor.addHeaderControl(headerSearchButton, 42, 8);
-        editor.addHeaderControl(headerReplaceButton, 42, 8);
-        editor.addHeaderControl(headerNodesButton, 42, 8);
+        // Modes + find/replace live in the editor's adaptive tools row.
+        editor.setTools(new CodeEditor.Tools() {
+            @Override public void onMode(int mode) {
+                applyEditorMode(mode);
+            }
+
+            @Override public void onSearch() {
+                editor.toggleFindBar();
+            }
+
+            @Override public void onReplace() {
+                if (findReplace == null) {
+                    findReplace = new FindReplaceWindow(activity, root, editor);
+                }
+                findReplace.toggle();
+            }
+        });
         editor.addHeaderControl(headerCancelButton, 42, 8);
         // The node editor reads and writes through its own project storage.
         editor.setNodeStorageSource(this::nodeProjectStorage);
