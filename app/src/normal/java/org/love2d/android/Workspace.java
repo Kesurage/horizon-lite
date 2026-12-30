@@ -459,12 +459,14 @@ public final class Workspace {
             editor.appendLog("no project open", Workspace.COLOR_MUTED);
             return;
         }
-        java.util.ArrayList<File> files = new java.util.ArrayList<>();
-        collectLuaFiles(root, activeSafStorage, "", files);
+        // collectLuaFiles yields project-relative paths, not Files.
+        java.util.ArrayList<String> paths = new java.util.ArrayList<>();
+        collectLuaFiles(root, activeSafStorage, "", paths);
         int hits = 0;
         java.util.ArrayList<String> lines = new java.util.ArrayList<>();
         String needle = query.toLowerCase(java.util.Locale.ROOT);
-        for (File file : files) {
+        for (String path : paths) {
+            File file = new File(root, path);
             String text;
             try {
                 text = activeSafStorage != null && activeSafStorage.contains(file)
@@ -485,8 +487,7 @@ public final class Workspace {
                     for (int i = 0; i < from; i++) {
                         if (text.charAt(i) == '\n') number++;
                     }
-                    lines.add(relativePath(root, file) + ":" + number
-                        + ": " + line.trim());
+                    lines.add(path + ":" + number + ": " + line.trim());
                     hits++;
                     shown++;
                 }
@@ -498,7 +499,7 @@ public final class Workspace {
             editor.appendLog(line, Workspace.COLOR_TEXT);
         }
         editor.appendLog("grep '" + query + "' — " + hits
-            + (hits == 1 ? " match" : " matches") + " in " + files.size() + " files",
+            + (hits == 1 ? " match" : " matches") + " in " + paths.size() + " files",
             Workspace.COLOR_MUTED);
     }
 
