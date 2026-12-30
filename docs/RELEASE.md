@@ -1,5 +1,35 @@
 # Release notes & signing
 
+## v1.7.0 (LoveForge scene model, node editor ease of use, Workshop libraries)
+
+- LOVEFORGE MODEL (studied wayback09/LoveForge): scenes now carry a
+  background colour, a darkness level (0..0.95), a logical size and a snap
+  grid. Entities carry a gameplay tag, solid / visible / locked flags and
+  spritesheet animation (frames, frameWidth/Height, fps, loop). The FORGE
+  editor exposes all of it: a SCENE row (background, darkness, snap), a
+  gameplay flag row, a TAG field and ANIMATION fields, while the canvas
+  snaps drags to the grid, fades hidden objects and refuses to grab locked
+  ones.
+- FORGE RUNTIME: lib/horizons/forge.lua draws the scene background and
+  darkness, skips invisible entities, plays spritesheet animations through
+  cached quads and adds LoveForge-style gameplay helpers — findByTag,
+  isSolid, solidsAt, move (axis-separated collision against solid entities)
+  and applyPreset (top_down_rpg and platformer movement with coyote-free
+  jumping, gravity and max fall speed).
+- NODE EDITOR (LuaNodeEditor-inspired ease of use): zoom in / zoom out
+  buttons that keep the canvas centre fixed, and a plain-language "How
+  nodes work" sheet on the help button — tap + to add, drag a port to
+  connect, drop a wire on empty space to create a connected node, tap a
+  node twice to edit inline, pinch to zoom, toolbar actions, SAVE writes
+  the Lua. Node-specific help still opens when a node is selected.
+- WORKSHOP (awesome-love2d ports): three MIT libraries vendored and
+  registered with CHECK support — Flux (fast tweening), shack (screen
+  shake / rotation / zoom) and Baton (keyboard + gamepad input bindings).
+- OPTIMIZED: the Forge canvas no longer allocates a draw-order list every
+  frame (cached and invalidated only when entities or layers change), and
+  lighting.update() reuses its scratch table instead of allocating per
+  frame.
+
 ## v1.6.0 (three editor modes, LoveForge window, adaptive chrome)
 
 - MODES: the editor now has three separate surfaces — CODE (plain text),

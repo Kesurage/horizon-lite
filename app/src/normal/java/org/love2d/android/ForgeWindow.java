@@ -317,6 +317,7 @@ final class ForgeWindow {
         copy.x += 24f;
         copy.y += 24f;
         scene.entities.add(copy);
+        scene.markEntitiesChanged();
         selectedEntity = copy;
         refreshStrip();
         refreshProperties();
@@ -326,6 +327,7 @@ final class ForgeWindow {
     private void deleteSelected() {
         if (scene == null || selectedEntity == null) return;
         scene.entities.remove(selectedEntity);
+        scene.markEntitiesChanged();
         selectedEntity = null;
         refreshStrip();
         refreshProperties();
@@ -469,6 +471,7 @@ final class ForgeWindow {
             @Override public void afterTextChanged(android.text.Editable s) {
                 try {
                     entity.layer = Integer.parseInt(s.toString().trim());
+                    if (scene != null) scene.markEntitiesChanged();
                 } catch (NumberFormatException ignored) { }
             }
         });

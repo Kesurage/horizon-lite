@@ -106,13 +106,18 @@ function lighting.update(dt)
 	local preset = lighting.preset
 	local cx, cy = lighting.cameraX, lighting.cameraY
 	local shown = 0
-	-- nearest lights first, so the budget goes to what the player sees
-	local ordered = {}
+	-- nearest lights first, so the budget goes to what the player sees.
+	-- The scratch table is reused: no allocation every frame.
+	local ordered = lighting._ordered or {}
+	lighting._ordered = ordered
+	local count = 0
 	for _, light in pairs(lighting.lights) do
 		local dx, dy = light.x - cx, light.y - cy
 		light.distance = dx * dx + dy * dy
-		table.insert(ordered, light)
+		count = count + 1
+		ordered[count] = light
 	end
+	for i = #ordered, count + 1, -1 do ordered[i] = nil end
 	table.sort(ordered, function(a, b) return a.distance < b.distance end)
 	for _, light in ipairs(ordered) do
 		shown = shown + 1

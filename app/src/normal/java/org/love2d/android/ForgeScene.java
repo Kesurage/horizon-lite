@@ -105,6 +105,7 @@ final class ForgeScene {
             entity.h = 128f;
         }
         entities.add(entity);
+        markEntitiesChanged();
         return entity;
     }
 
@@ -125,11 +126,26 @@ final class ForgeScene {
         return null;
     }
 
+    // draw-order cache: rebuilt only when the entity list or a layer changes,
+    // so the canvas does not allocate a new list every frame
+    private final ArrayList<Entity> drawOrderCache = new ArrayList<>();
+    private int entitiesVersion;
+    private int cachedVersion = -1;
+
+    /** Call after adding, removing or re-layering entities. */
+    void markEntitiesChanged() {
+        entitiesVersion++;
+    }
+
     /** Entities in drawing order (layer, then insertion order). */
     List<Entity> drawOrder() {
-        ArrayList<Entity> ordered = new ArrayList<>(entities);
-        ordered.sort((a, b) -> Integer.compare(a.layer, b.layer));
-        return ordered;
+        if (cachedVersion != entitiesVersion) {
+            drawOrderCache.clear();
+            drawOrderCache.addAll(entities);
+            drawOrderCache.sort((a, b) -> Integer.compare(a.layer, b.layer));
+            cachedVersion = entitiesVersion;
+        }
+        return drawOrderCache;
     }
 
     // ------------------------------------------------------------- Lua codec
