@@ -55,6 +55,15 @@ final class ForgeWindow {
         void closed();
     }
 
+    /** Minimal callbacks (java.util.function needs API 24; minSdk is 23). */
+    private interface FlagToggle {
+        void set(boolean value);
+    }
+
+    private interface IntChange {
+        void set(int value);
+    }
+
     private static final String[] PALETTE = {
         "7AA2F7", "A78BFA", "5EEAD4", "F0C674", "FF7B8A", "9CA3AF", "8BD17C", "F2994A",
     };
@@ -613,10 +622,9 @@ final class ForgeWindow {
         properties.addView(row, rowLp);
     }
 
-    private TextView flagButton(String label, boolean value,
-                                java.util.function.Consumer<Boolean> toggle) {
+    private TextView flagButton(String label, boolean value, FlagToggle toggle) {
         TextView button = action(label, v -> {
-            toggle.accept(!value);
+            toggle.set(!value);
             refreshProperties();
             if (canvas != null) canvas.invalidate();
         });
@@ -627,8 +635,7 @@ final class ForgeWindow {
         return button;
     }
 
-    private LinearLayout numberCell(String label, int value,
-                                    java.util.function.IntConsumer change) {
+    private LinearLayout numberCell(String label, int value, IntChange change) {
         LinearLayout cell = new LinearLayout(activity);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.addView(label(label, 9, Workspace.COLOR_MUTED, Typeface.create(Typeface.DEFAULT, Typeface.BOLD)),
@@ -639,7 +646,7 @@ final class ForgeWindow {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(android.text.Editable s) {
                 try {
-                    change.accept(Integer.parseInt(s.toString().trim()));
+                    change.set(Integer.parseInt(s.toString().trim()));
                 } catch (NumberFormatException ignored) { }
             }
         });
