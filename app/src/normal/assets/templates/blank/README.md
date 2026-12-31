@@ -1,18 +1,17 @@
 # My game
 
-A new game with the recommended structure. `main.lua` already contains a small
-node diagram (a load event and a draw event) — open it in NODES mode and add
-nodes, or delete them and start from an empty canvas.
+A new game with the recommended LÖVE structure. `main.lua` is a small
+runnable starter: press RUN to see it, then edit the code.
 
 ```
 MyGame/
-├─ main.lua       ← your game. Has a diagram: edit in NODES mode.
-├─ conf.lua       ← window settings (plain text).
+├─ main.lua       ← your game: love.load / love.update / love.draw.
+├─ conf.lua       ← window settings.
 ├─ game.project   ← marks the folder as a game; export settings.
-├─ game/          ← hand-written Lua modules (data, helpers).
+├─ game/          ← your own Lua modules (data, helpers).
 ├─ assets/        ← images, sounds, fonts.
 └─ lib/           ← third-party libraries.
 ```
 
-Tap the folder menu ▸ **Add node diagram** to add another visual script, and
-call anything in `game/` from a diagram with a **Call** node.
+Put your own modules in `game/` and load them with
+`require("game.player")`, and install Workshop libraries into `lib/`.

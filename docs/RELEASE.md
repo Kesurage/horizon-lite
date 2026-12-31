@@ -21,6 +21,9 @@
   loads its view classes, the tools row is just SEARCH / REPLACE plus the
   live LUA diagnostics chip, and the APK carries fewer resources (371 node
   strings per language and the blank-nodes template removed).
+- BLANK TEMPLATE — "New game project" now writes a plain runnable starter
+  (love.load / love.update / love.draw) and node-free READMEs; the old
+  template opened on instructions for a diagram that no longer exists.
 - ROADMAP — "Code data tools (rest)" is landed (the draft recovery above);
   the performance pass keeps the preview-engine cache as its open item.
 
