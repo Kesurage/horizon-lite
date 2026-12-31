@@ -1,0 +1,33 @@
+CLNODE5
+5
+LOAD 40.0 40.0 1 -1 -1 0 0
+
+PRINT 236.0 40.0 -1 -1 -1 1 0
+
+-1 21
+Hello from the nodes!
+DRAW 40.0 190.0 3 -1 -1 0 0
+
+GRAPHICS_PRINT 236.0 190.0 4 -1 -1 3 0
+
+-1 13
+Hello, nodes!
+-1 2
+40
+-1 3
+120
+GRAPHICS_RECTANGLE 432.0 190.0 -1 -1 -1 4 0
+
+-1 2
+40
+-1 3
+180
+-1 3
+120
+-1 2
+60
+2
+GROUP -20.0 6.0 4200.0 150.0 29
+Example 1 - Hello / love.load
+GROUP -20.0 156.0 4200.0 260.0 29
+Example 1 - Hello / love.draw

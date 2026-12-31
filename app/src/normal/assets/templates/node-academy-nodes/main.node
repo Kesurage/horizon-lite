@@ -1,0 +1,837 @@
+CLNODE6
+209
+LOAD 40.0 40.0 1 -1 -1 0 0
+
+CALL_FUNCTION 236.0 40.0 2 -1 -1 0 18
+game.progress:load
+SET_TEXT 432.0 40.0 3 -1 -1 1 6
+screen
+-1 4
+home
+SET_NUMBER 628.0 40.0 4 -1 -1 1 6
+hearts
+-1 1
+3
+SET_NUMBER 824.0 40.0 6 -1 -1 1 2
+xp
+5 1
+0
+CALL_NUMBER 824.0 136.0 -1 -1 -1 0 19
+game.progress:getXp
+SET_NUMBER 1020.0 40.0 8 -1 -1 1 6
+streak
+7 1
+0
+CALL_NUMBER 1020.0 136.0 -1 -1 -1 0 23
+game.progress:getStreak
+SET_NUMBER 1216.0 40.0 9 -1 -1 1 8
+selected
+-1 1
+0
+SET_NUMBER 1412.0 40.0 10 -1 -1 1 6
+tapped
+-1 1
+0
+SET_NUMBER 1608.0 40.0 11 -1 -1 1 4
+home
+-1 1
+0
+SET_NUMBER 1804.0 40.0 12 -1 -1 1 4
+unit
+-1 1
+1
+SET_NUMBER 2000.0 40.0 13 -1 -1 1 6
+lesson
+-1 1
+1
+SET_NUMBER 2196.0 40.0 14 -1 -1 1 8
+exercise
+-1 1
+1
+SET_NUMBER 2392.0 40.0 15 -1 -1 1 5
+count
+-1 1
+4
+SET_NUMBER 2392.0 40.0 16 -1 -1 1 7
+seconds
+-1 1
+0
+SET_BOOLEAN 2588.0 40.0 17 -1 -1 1 4
+good
+-1 5
+false
+SET_NEW_FONT 2784.0 40.0 18 -1 -1 1 0
+
+-1 2
+20
+WINDOW_TITLE 2980.0 40.0 -1 -1 -1 1 0
+
+-1 12
+Node Academy
+UPDATE 40.0 660.0 20 -1 -1 0 0
+
+SET_NUMBER 432.0 660.0 -1 -1 -1 1 7
+seconds
+21 1
+0
+ADD 432.0 756.0 -1 -1 -1 2 0
+
+22 1
+0
+19 1
+0
+GET_NUMBER 432.0 852.0 -1 -1 -1 0 7
+seconds
+DRAW 40.0 960.0 24 -1 -1 0 0
+
+CALL_FUNCTION 236.0 960.0 25 -1 -1 0 18
+game.ui:background
+IF 432.0 960.0 36 28 -1 1 0
+
+26 5
+false
+EQUAL 432.0 1056.0 -1 -1 -1 2 0
+
+27 0
+
+-1 4
+home
+GET_TEXT 432.0 1152.0 -1 -1 -1 0 6
+screen
+CALL_FUNCTION_ARG2 628.0 1070.0 31 -1 -1 2 12
+game.ui:path
+29 0
+
+30 0
+
+GET_NUMBER 628.0 1166.0 -1 -1 -1 0 4
+unit
+GET_NUMBER 628.0 1262.0 -1 -1 -1 0 6
+lesson
+CALL_FUNCTION_ARG 628.0 1070.0 32 -1 -1 1 13
+game.ui:title
+-1 12
+Node Academy
+CALL_FUNCTION_ARG3 628.0 1070.0 -1 -1 -1 3 13
+game.ui:label
+35 0
+
+-1 2
+24
+-1 3
+112
+GET_NUMBER 628.0 1166.0 -1 -1 -1 0 2
+xp
+NUMBER_TO_TEXT 628.0 1262.0 -1 -1 -1 1 0
+
+33 1
+0
+JOIN 628.0 1358.0 -1 -1 -1 2 0
+
+-1 4
+XP: 
+34 0
+
+IF 432.0 960.0 58 42 -1 1 0
+
+37 5
+false
+OR 432.0 1056.0 -1 -1 -1 2 0
+
+38 5
+false
+40 5
+false
+EQUAL 432.0 1152.0 -1 -1 -1 2 0
+
+39 0
+
+-1 6
+lesson
+GET_TEXT 432.0 1248.0 -1 -1 -1 0 6
+screen
+EQUAL 432.0 1248.0 -1 -1 -1 2 0
+
+41 0
+
+-1 8
+feedback
+GET_TEXT 432.0 1344.0 -1 -1 -1 0 6
+screen
+CALL_FUNCTION_ARG 628.0 1420.0 47 -1 -1 1 16
+game.ui:progress
+43 0
+
+DIVIDE 628.0 1516.0 -1 -1 -1 2 0
+
+44 1
+0
+46 1
+1
+SUBTRACT 628.0 1612.0 -1 -1 -1 2 0
+
+45 1
+0
+-1 1
+1
+GET_NUMBER 628.0 1708.0 -1 -1 -1 0 8
+exercise
+GET_NUMBER 628.0 1804.0 -1 -1 -1 0 5
+count
+CALL_FUNCTION_ARG 628.0 1420.0 49 -1 -1 1 14
+game.ui:hearts
+48 0
+
+GET_NUMBER 628.0 1516.0 -1 -1 -1 0 6
+hearts
+CALL_FUNCTION_ARG3 628.0 1420.0 51 -1 -1 3 15
+game.ui:wrapped
+50 0
+
+-1 3
+110
+-1 2
+20
+CALL_TEXT 628.0 1516.0 -1 -1 -1 0 21
+game.academy:question
+FOR 628.0 1420.0 -1 53 -1 1 0
+
+52 2
+10
+CALL_NUMBER 628.0 1516.0 -1 -1 -1 0 24
+game.academy:optionCount
+CALL_FUNCTION_ARG3 824.0 1530.0 -1 -1 -1 3 17
+game.ui:optionBox
+54 0
+
+55 0
+
+56 0
+
+LOOP_INDEX 824.0 1626.0 -1 -1 -1 0 0
+
+GET_NUMBER 824.0 1722.0 -1 -1 -1 0 8
+selected
+CALL_TEXT_WITH 824.0 1818.0 -1 -1 -1 1 19
+game.academy:option
+57 0
+
+LOOP_INDEX 824.0 1914.0 -1 -1 -1 0 0
+
+IF_ELSE 432.0 960.0 71 61 66 1 0
+
+59 5
+false
+EQUAL 432.0 1056.0 -1 -1 -1 2 0
+
+60 0
+
+-1 8
+feedback
+GET_TEXT 432.0 1152.0 -1 -1 -1 0 6
+screen
+CALL_FUNCTION_ARG 628.0 2060.0 63 -1 -1 1 14
+game.ui:banner
+62 0
+
+GET_BOOLEAN 628.0 2156.0 -1 -1 -1 0 4
+good
+CALL_FUNCTION_ARG3 628.0 2060.0 65 -1 -1 3 15
+game.ui:wrapped
+64 0
+
+-1 3
+430
+-1 2
+16
+CALL_TEXT 628.0 2156.0 -1 -1 -1 0 16
+game.academy:tip
+CALL_FUNCTION_ARG2 628.0 2060.0 -1 -1 -1 2 14
+game.ui:button
+-1 1
+1
+-1 8
+CONTINUE
+IF_ELSE 628.0 2460.0 -1 69 70 1 0
+
+67 5
+false
+GREATER 628.0 2556.0 -1 -1 -1 2 0
+
+68 1
+0
+-1 1
+0
+GET_NUMBER 628.0 2652.0 -1 -1 -1 0 8
+selected
+CALL_FUNCTION_ARG2 824.0 2570.0 -1 -1 -1 2 14
+game.ui:button
+-1 1
+1
+-1 5
+CHECK
+CALL_FUNCTION_ARG2 824.0 2680.0 -1 -1 -1 2 14
+game.ui:button
+-1 1
+0
+-1 5
+CHECK
+IF 432.0 960.0 86 74 -1 1 0
+
+72 5
+false
+EQUAL 432.0 1056.0 -1 -1 -1 2 0
+
+73 0
+
+-1 4
+done
+GET_TEXT 432.0 1152.0 -1 -1 -1 0 6
+screen
+CALL_FUNCTION 628.0 3060.0 75 -1 -1 0 16
+game.ui:confetti
+CALL_FUNCTION_ARG 628.0 3060.0 76 -1 -1 1 13
+game.ui:title
+-1 16
+Lesson complete!
+CALL_FUNCTION_ARG3 628.0 3060.0 81 -1 -1 3 13
+game.ui:label
+80 0
+
+-1 2
+24
+-1 3
+112
+JOIN 628.0 3156.0 -1 -1 -1 2 0
+
+79 0
+
+-1 2
+ s
+GET_NUMBER 628.0 3252.0 -1 -1 -1 0 7
+seconds
+NUMBER_TO_TEXT 628.0 3348.0 -1 -1 -1 1 0
+
+78 1
+0
+JOIN 628.0 3444.0 -1 -1 -1 2 0
+
+-1 6
+Time: 
+77 0
+
+CALL_FUNCTION_ARG3 628.0 3060.0 85 -1 -1 3 13
+game.ui:label
+84 0
+
+-1 2
+24
+-1 3
+146
+GET_NUMBER 628.0 3156.0 -1 -1 -1 0 2
+xp
+NUMBER_TO_TEXT 628.0 3252.0 -1 -1 -1 1 0
+
+82 1
+0
+JOIN 628.0 3348.0 -1 -1 -1 2 0
+
+-1 4
+XP: 
+83 0
+
+CALL_FUNCTION_ARG2 628.0 3060.0 -1 -1 -1 2 14
+game.ui:button
+-1 1
+1
+-1 8
+CONTINUE
+IF 432.0 960.0 -1 89 -1 1 0
+
+87 5
+false
+EQUAL 432.0 1056.0 -1 -1 -1 2 0
+
+88 0
+
+-1 4
+dead
+GET_TEXT 432.0 1152.0 -1 -1 -1 0 6
+screen
+CALL_FUNCTION_ARG 628.0 3460.0 90 -1 -1 1 13
+game.ui:title
+-1 13
+Out of hearts
+CALL_FUNCTION_ARG3 628.0 3460.0 91 -1 -1 3 15
+game.ui:wrapped
+-1 55
+Read the tips, take a breath, and try the lesson again.
+-1 3
+110
+-1 2
+18
+CALL_FUNCTION_ARG2 628.0 3460.0 -1 -1 -1 2 14
+game.ui:button
+-1 1
+1
+-1 9
+TRY AGAIN
+MOUSE_PRESSED 40.0 2460.0 93 -1 -1 0 0
+
+SET_NUMBER 236.0 2460.0 97 -1 -1 1 6
+tapped
+94 1
+0
+CALL_NUMBER_WITH2 236.0 2556.0 -1 -1 -1 2 14
+game.ui:tapped
+95 0
+
+96 0
+
+MOUSE_X 236.0 2652.0 -1 -1 -1 0 0
+
+MOUSE_Y 236.0 2748.0 -1 -1 -1 0 0
+
+SET_NUMBER 432.0 2460.0 101 -1 -1 1 4
+home
+98 1
+0
+CALL_NUMBER_WITH2 432.0 2556.0 -1 -1 -1 2 15
+game.ui:homeHit
+99 0
+
+100 0
+
+MOUSE_X 432.0 2652.0 -1 -1 -1 0 0
+
+MOUSE_Y 432.0 2748.0 -1 -1 -1 0 0
+
+IF_ELSE 628.0 2460.0 -1 104 134 1 0
+
+102 5
+false
+EQUAL 628.0 2556.0 -1 -1 -1 2 0
+
+103 0
+
+-1 4
+home
+GET_TEXT 628.0 2652.0 -1 -1 -1 0 6
+screen
+IF 824.0 2570.0 127 109 -1 1 0
+
+106 5
+false
+GET_NUMBER 824.0 2666.0 -1 -1 -1 0 4
+home
+AND 824.0 2762.0 -1 -1 -1 2 0
+
+107 5
+false
+108 5
+false
+GREATER_EQUAL 824.0 2858.0 -1 -1 -1 2 0
+
+105 1
+0
+-1 1
+1
+LESS_EQUAL 824.0 2954.0 -1 -1 -1 2 0
+
+105 1
+0
+-1 1
+6
+CALL_FUNCTION_ARG 1020.0 2680.0 111 -1 -1 1 21
+game.academy:openUnit
+110 0
+
+GET_NUMBER 1020.0 2776.0 -1 -1 -1 0 4
+home
+SET_NUMBER 1020.0 2680.0 113 -1 -1 1 4
+unit
+112 1
+0
+GET_NUMBER 1020.0 2776.0 -1 -1 -1 0 4
+home
+SET_NUMBER 1216.0 2680.0 118 -1 -1 1 6
+lesson
+114 1
+0
+MINIMUM 1216.0 2776.0 -1 -1 -1 2 0
+
+115 1
+0
+-1 1
+3
+ADD 1216.0 2872.0 -1 -1 -1 2 0
+
+116 1
+0
+-1 1
+1
+CALL_NUMBER_WITH 1216.0 2968.0 -1 -1 -1 1 25
+game.progress:lessonsDone
+117 0
+
+GET_NUMBER 1216.0 3064.0 -1 -1 -1 0 4
+home
+CALL_FUNCTION_ARG 1216.0 2680.0 120 -1 -1 1 23
+game.academy:openLesson
+119 0
+
+GET_NUMBER 1216.0 2776.0 -1 -1 -1 0 6
+lesson
+SET_NUMBER 1412.0 2680.0 121 -1 -1 1 8
+exercise
+-1 1
+1
+SET_NUMBER 1412.0 2680.0 122 -1 -1 1 6
+hearts
+-1 1
+3
+SET_NUMBER 1608.0 2680.0 123 -1 -1 1 8
+selected
+-1 1
+0
+SET_NUMBER 1608.0 2680.0 125 -1 -1 1 5
+count
+124 1
+0
+CALL_NUMBER 1608.0 2776.0 -1 -1 -1 0 26
+game.academy:exerciseCount
+SET_TEXT 1804.0 2680.0 126 -1 -1 1 6
+screen
+-1 6
+lesson
+CALL_FUNCTION_ARG 1804.0 2680.0 -1 -1 -1 1 12
+game.ui:beep
+-1 1
+2
+IF 1216.0 2570.0 -1 132 -1 1 0
+
+129 5
+false
+GET_NUMBER 1216.0 2666.0 -1 -1 -1 0 4
+home
+AND 1216.0 2762.0 -1 -1 -1 2 0
+
+130 5
+false
+131 5
+false
+GREATER_EQUAL 1216.0 2858.0 -1 -1 -1 2 0
+
+128 1
+0
+-1 2
+21
+LESS_EQUAL 1216.0 2954.0 -1 -1 -1 2 0
+
+128 1
+0
+-1 2
+29
+CALL_FUNCTION_ARG 1020.0 2680.0 -1 -1 -1 1 23
+game.academy:runExample
+133 0
+
+GET_NUMBER 1020.0 2776.0 -1 -1 -1 0 4
+home
+IF_ELSE 628.0 3960.0 -1 137 163 1 0
+
+135 5
+false
+EQUAL 628.0 4056.0 -1 -1 -1 2 0
+
+136 0
+
+-1 6
+lesson
+GET_TEXT 628.0 4152.0 -1 -1 -1 0 6
+screen
+IF 824.0 4070.0 146 143 -1 1 0
+
+140 5
+false
+GET_NUMBER 824.0 4166.0 -1 -1 -1 0 6
+tapped
+GET_NUMBER 824.0 4262.0 -1 -1 -1 0 5
+count
+AND 824.0 4358.0 -1 -1 -1 2 0
+
+141 5
+false
+142 5
+false
+GREATER_EQUAL 824.0 4454.0 -1 -1 -1 2 0
+
+138 1
+0
+-1 1
+1
+LESS_EQUAL 824.0 4550.0 -1 -1 -1 2 0
+
+138 1
+0
+139 1
+0
+SET_NUMBER 1020.0 4180.0 145 -1 -1 1 8
+selected
+144 1
+0
+GET_NUMBER 1020.0 4276.0 -1 -1 -1 0 6
+tapped
+CALL_FUNCTION_ARG 1020.0 4180.0 -1 -1 -1 1 12
+game.ui:beep
+-1 1
+2
+IF 1216.0 4070.0 -1 152 -1 1 0
+
+147 5
+false
+AND 1216.0 4166.0 -1 -1 -1 2 0
+
+149 5
+false
+150 5
+false
+GET_NUMBER 1216.0 4262.0 -1 -1 -1 0 6
+tapped
+EQUAL_NUMBER 1216.0 4358.0 -1 -1 -1 2 0
+
+148 1
+0
+-1 2
+10
+GREATER 1216.0 4454.0 -1 -1 -1 2 0
+
+151 1
+0
+-1 1
+0
+GET_NUMBER 1216.0 4550.0 -1 -1 -1 0 8
+selected
+SET_BOOLEAN 1020.0 4180.0 156 -1 -1 1 4
+good
+153 5
+false
+EQUAL_NUMBER 1020.0 4276.0 -1 -1 -1 2 0
+
+154 1
+0
+155 1
+0
+GET_NUMBER 1020.0 4372.0 -1 -1 -1 0 8
+selected
+CALL_NUMBER 1020.0 4468.0 -1 -1 -1 0 19
+game.academy:answer
+IF_ELSE 1216.0 4180.0 162 158 160 1 0
+
+157 5
+false
+GET_BOOLEAN 1216.0 4276.0 -1 -1 -1 0 4
+good
+INCREASE_VARIABLE 1412.0 4290.0 159 -1 -1 1 2
+xp
+-1 2
+10
+CALL_FUNCTION_ARG 1412.0 4290.0 -1 -1 -1 1 12
+game.ui:beep
+-1 1
+1
+DECREASE_VARIABLE 1412.0 4400.0 161 -1 -1 1 6
+hearts
+-1 1
+1
+CALL_FUNCTION_ARG 1412.0 4400.0 -1 -1 -1 1 12
+game.ui:beep
+-1 1
+0
+SET_TEXT 1216.0 4180.0 -1 -1 -1 1 6
+screen
+-1 8
+feedback
+IF_ELSE 628.0 5060.0 -1 166 191 1 0
+
+164 5
+false
+EQUAL 628.0 5156.0 -1 -1 -1 2 0
+
+165 0
+
+-1 8
+feedback
+GET_TEXT 628.0 5252.0 -1 -1 -1 0 6
+screen
+IF 824.0 5170.0 -1 169 -1 1 0
+
+168 5
+false
+GET_NUMBER 824.0 5266.0 -1 -1 -1 0 6
+tapped
+EQUAL_NUMBER 824.0 5362.0 -1 -1 -1 2 0
+
+167 1
+0
+-1 2
+10
+IF_ELSE 1020.0 5280.0 -1 172 173 1 0
+
+170 5
+false
+LESS_EQUAL 1020.0 5376.0 -1 -1 -1 2 0
+
+171 1
+0
+-1 1
+0
+GET_NUMBER 1020.0 5472.0 -1 -1 -1 0 6
+hearts
+SET_TEXT 1216.0 5390.0 -1 -1 -1 1 6
+screen
+-1 4
+dead
+IF_ELSE 1020.0 5500.0 190 175 189 1 0
+
+174 5
+false
+GET_BOOLEAN 1020.0 5596.0 -1 -1 -1 0 4
+good
+INCREASE_VARIABLE 1216.0 5610.0 176 -1 -1 1 8
+exercise
+-1 1
+1
+IF_ELSE 1216.0 5610.0 -1 180 186 1 0
+
+177 5
+false
+GREATER 1216.0 5706.0 -1 -1 -1 2 0
+
+178 1
+0
+179 1
+0
+GET_NUMBER 1216.0 5802.0 -1 -1 -1 0 8
+exercise
+GET_NUMBER 1216.0 5898.0 -1 -1 -1 0 5
+count
+SET_TEXT 1412.0 5720.0 181 -1 -1 1 6
+screen
+-1 4
+done
+CALL_FUNCTION_ARG2 1412.0 5720.0 184 -1 -1 2 22
+game.progress:complete
+182 0
+
+183 0
+
+GET_NUMBER 1412.0 5816.0 -1 -1 -1 0 4
+unit
+GET_NUMBER 1412.0 5912.0 -1 -1 -1 0 6
+lesson
+CALL_FUNCTION_ARG 1412.0 5720.0 -1 -1 -1 1 19
+game.progress:setXp
+185 0
+
+GET_NUMBER 1412.0 5816.0 -1 -1 -1 0 2
+xp
+CALL_FUNCTION_ARG 1412.0 5830.0 188 -1 -1 1 25
+game.academy:openExercise
+187 0
+
+GET_NUMBER 1412.0 5926.0 -1 -1 -1 0 8
+exercise
+SET_TEXT 1412.0 5830.0 -1 -1 -1 1 6
+screen
+-1 6
+lesson
+SET_TEXT 1216.0 5720.0 -1 -1 -1 1 6
+screen
+-1 6
+lesson
+SET_NUMBER 1020.0 5500.0 -1 -1 -1 1 8
+selected
+-1 1
+0
+IF_ELSE 628.0 5960.0 -1 194 198 1 0
+
+192 5
+false
+EQUAL 628.0 6056.0 -1 -1 -1 2 0
+
+193 0
+
+-1 4
+done
+GET_TEXT 628.0 6152.0 -1 -1 -1 0 6
+screen
+IF 824.0 6070.0 -1 197 -1 1 0
+
+196 5
+false
+GET_NUMBER 824.0 6166.0 -1 -1 -1 0 6
+tapped
+EQUAL_NUMBER 824.0 6262.0 -1 -1 -1 2 0
+
+195 1
+0
+-1 2
+10
+SET_TEXT 1020.0 6180.0 -1 -1 -1 1 6
+screen
+-1 4
+home
+IF 628.0 6360.0 -1 201 -1 1 0
+
+199 5
+false
+EQUAL 628.0 6456.0 -1 -1 -1 2 0
+
+200 0
+
+-1 4
+dead
+GET_TEXT 628.0 6552.0 -1 -1 -1 0 6
+screen
+IF 824.0 6470.0 -1 204 -1 1 0
+
+203 5
+false
+GET_NUMBER 824.0 6566.0 -1 -1 -1 0 6
+tapped
+EQUAL_NUMBER 824.0 6662.0 -1 -1 -1 2 0
+
+202 1
+0
+-1 2
+10
+SET_NUMBER 1020.0 6580.0 205 -1 -1 1 6
+hearts
+-1 1
+3
+SET_NUMBER 1020.0 6580.0 206 -1 -1 1 8
+exercise
+-1 1
+1
+CALL_FUNCTION_ARG 1020.0 6580.0 207 -1 -1 1 25
+game.academy:openExercise
+-1 1
+1
+SET_TEXT 1216.0 6580.0 208 -1 -1 1 6
+screen
+-1 6
+lesson
+SET_NUMBER 1216.0 6580.0 -1 -1 -1 1 8
+selected
+-1 1
+0
+4
+GROUP -20.0 6.0 4200.0 620.0 24
+Node Academy / love.load
+GROUP -20.0 626.0 4200.0 300.0 26
+Node Academy / love.update
+GROUP -20.0 926.0 4200.0 1500.0 24
+Node Academy / love.draw
+GROUP -20.0 2426.0 4200.0 2900.0 32
+Node Academy / love.mousepressed

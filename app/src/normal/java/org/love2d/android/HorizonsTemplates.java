@@ -76,31 +76,137 @@ final class HorizonsTemplates {
         }
     }
 
+    /** True when an asset path is a file (AssetManager.open fails on folders). */
+    private static boolean isAssetFile(android.content.res.AssetManager assets, String assetPath) {
+        try (InputStream probe = assets.open(assetPath, android.content.res.AssetManager.ACCESS_STREAMING)) {
+            return true;
+        } catch (IOException notAFile) {
+            return false;
+        }
+    }
+
     private static boolean copyAssetDir(android.content.res.AssetManager assets,
                                         String assetDir, DirectSafStorage storage,
                                         File parent, String relParent,
                                         StringBuilder log) throws IOException {
         String[] names = assets.list(assetDir);
-        if (names == null || names.length == 0) {
-            // a file: copy bytes
-            return copyAssetFile(assets, assetDir, storage, parent, relParent, log);
-        }
+        if (names == null) return false;
         for (String name : names) {
             String childAsset = assetDir + "/" + name;
             String childRel = relParent.isEmpty() ? name : relParent + "/" + name;
+            if (isAssetFile(assets, childAsset)) {
+                // v1.10.0: files are copied next to their folder, not into a
+                // folder named after the file (lib/hump/gamestate.lua/gamestate.lua
+                // could never be required).
+                if (!copyAssetFile(assets, childAsset, storage, parent, childRel, log)) return false;
+                continue;
+            }
             File child = ensureFolder(storage, parent, name);
             if (child == null) {
                 if (log != null) log.append("cannot create folder ").append(childRel).append('\n');
                 return false;
             }
-            String[] deeper = assets.list(childAsset);
-            if (deeper == null || deeper.length == 0) {
-                if (!copyAssetFile(assets, childAsset, storage, child, childRel, log)) return false;
-            } else {
-                if (!copyAssetDir(assets, childAsset, storage, child, childRel, log)) return false;
-            }
+            if (!copyAssetDir(assets, childAsset, storage, child, childRel, log)) return false;
         }
         return true;
+    }
+
+    // ------------------------------------------------------------ new game project
+
+    /** Bundled project templates for "New game project" (assets/templates/<id>). */
+    static final String[] TEMPLATE_IDS = { "node-academy", "blank" };
+
+    /**
+     * v1.10.0: creates a complete game folder from a bundled template:
+     * main.lua (with its node diagram), conf.lua, game.project, README.md and
+     * the game/, assets/, lib/ folders. Diagrams go to the app's standard
+     * .codelove/ sidecar location, so the project opens straight in NODES mode.
+     *
+     * @return the new project folder, or null (log explains why)
+     */
+    static File createProject(Activity activity, DirectSafStorage storage,
+                              File parent, String name, String templateId, StringBuilder log) {
+        if (parent == null || name == null || name.trim().isEmpty() || templateId == null) return null;
+        final String folderName = name.trim();
+        android.content.res.AssetManager assets = activity.getAssets();
+        String assetRoot = "templates/" + templateId;
+        String nodeRoot = "templates/" + templateId + "-nodes";
+        try {
+            String[] top = assets.list(assetRoot);
+            if (top == null || top.length == 0) {
+                if (log != null) log.append("template missing: ").append(templateId).append('\n');
+                return null;
+            }
+            // Refuse to overwrite an existing folder.
+            if (storage != null && storage.contains(parent)) {
+                for (DirectSafStorage.Entry e : storage.list(parent)) {
+                    if (e.directory && e.name.equals(folderName)) {
+                        if (log != null) log.append("folder exists: ").append(folderName).append('\n');
+                        return null;
+                    }
+                }
+            } else if (new File(parent, folderName).exists()) {
+                if (log != null) log.append("folder exists: ").append(folderName).append('\n');
+                return null;
+            }
+            File folder = ensureFolder(storage, parent, folderName);
+            if (folder == null) {
+                if (log != null) log.append("cannot create folder ").append(folderName).append('\n');
+                return null;
+            }
+            if (!copyAssetDir(assets, assetRoot, storage, folder, "", log)) return null;
+            // Diagrams: templates/<id>-nodes/<dir>_<file>.node -> .codelove/<dir>/<file>.lua.node
+            if (storage != null && storage.contains(folder)) {
+                copyDiagrams(assets, nodeRoot, storage, folder, assetRoot, "", log);
+            }
+            return folder;
+        } catch (IOException | RuntimeException e) {
+            if (log != null) log.append("template copy failed: ").append(e.getMessage()).append('\n');
+            return null;
+        }
+    }
+
+    private static void copyDiagrams(android.content.res.AssetManager assets, String nodeRoot,
+                                     DirectSafStorage storage, File folder,
+                                     String assetDir, String rel, StringBuilder log) throws IOException {
+        String[] names = assets.list(assetDir);
+        if (names == null) return;
+        for (String name : names) {
+            String childAsset = assetDir + "/" + name;
+            String childRel = rel.isEmpty() ? name : rel + "/" + name;
+            if (!isAssetFile(assets, childAsset)) {
+                copyDiagrams(assets, nodeRoot, storage, folder, childAsset, childRel, log);
+                continue;
+            }
+            if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) continue;
+            String sidecar = childRel.substring(0, childRel.length() - 4).replace('/', '_') + ".node";
+            try (InputStream in = assets.open(nodeRoot + "/" + sidecar)) {
+                String encoded = new String(readAll(in), StandardCharsets.UTF_8);
+                if (!writeDiagram(storage, folder, childRel, encoded)) {
+                    if (log != null) log.append("diagram write failed: ").append(childRel).append('\n');
+                }
+            } catch (IOException noDiagram) {
+                // a plain-text Lua file (conf.lua): nothing to copy
+            }
+        }
+    }
+
+    /**
+     * Writes a diagram where ProjectStorage.nodeMetadata will look for it once
+     * the new folder is the main folder: <root>/.codelove/<dirs>/<file>.lua.node.
+     */
+    private static boolean writeDiagram(DirectSafStorage storage, File root, String rel,
+                                        String encoded) throws IOException {
+        String[] parts = rel.split("/");
+        File dir = ensureFolder(storage, root, NodeGraphStore.DIRECTORY);
+        if (dir == null) return false;
+        for (int i = 0; i < parts.length - 1; i++) {
+            dir = ensureFolder(storage, dir, parts[i]);
+            if (dir == null) return false;
+        }
+        String name = parts[parts.length - 1] + ".node";
+        DirectSafStorage.Entry entry = storage.createFile(dir, name);
+        return entry != null && storage.writeText(entry.file, encoded);
     }
 
     private static File ensureFolder(DirectSafStorage storage, File parent, String name) {

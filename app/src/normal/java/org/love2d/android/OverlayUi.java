@@ -485,6 +485,49 @@ final class OverlayUi {
         scrim.addView(card, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
     }
 
+    /** v1.10.0: a centred choice list (no anchor needed); Cancel is always offered. */
+    void choose(String title, List<String> labels, String cancelLabel, List<Runnable> actions) {
+        FrameLayout scrim = openScrim(0x99000000);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(box(Workspace.COLOR_PANEL, 16, true));
+        card.setPadding(dp(18), dp(18), dp(18), dp(14));
+        card.setClickable(true);
+        TextView heading = new TextView(activity);
+        heading.setText(title);
+        heading.setTextColor(Workspace.COLOR_TEXT);
+        heading.setTextSize(17);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(heading);
+        for (int i = 0; i < labels.size() && i < actions.size(); i++) {
+            final Runnable action = actions.get(i);
+            TextView item = new TextView(activity);
+            item.setText(labels.get(i));
+            item.setTextSize(15);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(14), 0, dp(14), 0);
+            item.setTextColor(Workspace.COLOR_ACCENT_TEXT);
+            item.setBackground(box(Workspace.COLOR_FOLDER, 10, false));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            lp.topMargin = dp(10);
+            card.addView(item, lp);
+            item.setOnClickListener(v -> {
+                dismiss();
+                action.run();
+            });
+        }
+        TextView cancel = button(cancelLabel, Workspace.COLOR_FOLDER, Workspace.COLOR_TEXT);
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        cancelLp.topMargin = dp(10);
+        card.addView(cancel, cancelLp);
+        cancel.setOnClickListener(v -> dismiss());
+        int width = Math.min(dp(360), Math.max(dp(1), root.getWidth() - dp(32)));
+        scrim.addView(card, new FrameLayout.LayoutParams(width,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+    }
+
     void confirm(String message, String confirmLabel, final Runnable onYes) {
         FrameLayout scrim = openScrim(0x99000000);
 

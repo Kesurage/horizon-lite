@@ -3044,9 +3044,11 @@ public final class Workspace {
         if (importingLove) return;
         if (activeProject == null || activeSafStorage == null) {
             List<String> labels = Arrays.asList(
+                activity.getString(R.string.cl_new_project),
                 activity.getString(R.string.cl_select_main_folder),
                 activity.getString(R.string.cl_love_import));
-            List<Runnable> actions = Arrays.asList(this::addExistingProject, this::chooseLoveImport);
+            List<Runnable> actions = Arrays.asList(() -> newGameProject(null),
+                this::addExistingProject, this::chooseLoveImport);
             ui.showMenu(anchor, labels, actions);
             return;
         }
@@ -3056,6 +3058,8 @@ public final class Workspace {
 
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
+        labels.add(activity.getString(R.string.cl_new_project));
+        actions.add(() -> newGameProject(folder));
         labels.add(activity.getString(R.string.cl_add_file_in, folder.getName()));
         actions.add(() -> newFile(folder));
         labels.add(activity.getString(R.string.cl_add_folder_in, folder.getName()));
@@ -3362,6 +3366,11 @@ public final class Workspace {
             workspace.selectDirectProject(storage);
             workspace.dismissProjectNotice();
             CodeLoveNotice.success(activity, R.string.cl_folder_selected);
+            // v1.10.0: "New game project" with no project open picks the parent first.
+            if (workspace.scaffoldAfterPick) {
+                workspace.scaffoldAfterPick = false;
+                workspace.newGameProject(workspace.activeProject);
+            }
         } catch (RuntimeException e) {
             Log.e(TAG, "Falha inesperada ao processar a pasta selecionada pelo SAF", e);
             workspace.showProjectNotice(
@@ -3705,6 +3714,83 @@ public final class Workspace {
                 // Land on the canvas, not in an empty text tab.
                 editor.openNodeMode();
             });
+    }
+
+    // ---------------------------------------------------------- new game project
+
+    /** Set when "New game project" needs a parent folder picked through SAF first. */
+    private boolean scaffoldAfterPick = false;
+
+    /**
+     * v1.10.0: creates a complete game folder (main.lua with its diagram,
+     * conf.lua, game.project, game/, assets/, lib/) from a bundled template.
+     * Without an open project the user first picks the folder to create it in.
+     */
+    private void newGameProject(final File parent) {
+        if (importingLove) return;
+        if (parent == null || activeProject == null || activeSafStorage == null) {
+            scaffoldAfterPick = true;
+            addExistingProject();
+            return;
+        }
+        final File target = parent;
+        ui.askText(activity.getString(R.string.cl_new_project_in, target.getName()),
+            "my-game", activity.getString(R.string.cl_create),
+            text -> {
+                String name = text.trim();
+                if (activeSafStorage != null && activeSafStorage.contains(target)) {
+                    return isSafeName(name) ? null : activity.getString(R.string.cl_invalid_folder_name);
+                }
+                return translatedNameError(FileOps.checkName(target, name));
+            },
+            text -> {
+                final String name = text.trim();
+                ui.choose(activity.getString(R.string.cl_new_project_template),
+                    Arrays.asList(activity.getString(R.string.cl_template_node_academy),
+                        activity.getString(R.string.cl_template_blank)),
+                    activity.getString(R.string.cl_cancel),
+                    Arrays.asList(() -> scaffoldProject(target, name, "node-academy"),
+                        () -> scaffoldProject(target, name, "blank")));
+            });
+    }
+
+    private void scaffoldProject(final File parent, final String name, final String templateId) {
+        final DirectSafStorage storage = activeSafStorage;
+        if (parent == null || storage == null || !storage.contains(parent)) return;
+        final StringBuilder log = new StringBuilder();
+        new Thread(() -> {
+            final File folder = HorizonsTemplates.createProject(activity, storage, parent, name,
+                templateId, log);
+            activity.runOnUiThread(() -> {
+                if (disposed || currentInstance != this || activity.isFinishing()
+                    || activity.isDestroyed()) return;
+                if (activeSafStorage != storage || activeProject == null) return;
+                if (folder == null) {
+                    Log.w(TAG, "New project failed: " + log);
+                    CodeLoveNotice.error(activity, R.string.cl_project_create_failed);
+                    return;
+                }
+                enterProjectOf(folder);
+                expanded.add(parent.getAbsolutePath());
+                expanded.add(folder.getAbsolutePath());
+                renderTree();
+                if (editor != null && editor.hasUnsavedTabs()) {
+                    // Tabs stay open; the new folder is in the tree, open it later.
+                    CodeLoveNotice.success(activity, R.string.cl_project_created);
+                    return;
+                }
+                workspaceParentChain.add(activeProject);
+                selectProjectInternal(folder, activeSafStorage);
+                File main = childFile(folder, "main.lua");
+                if (main != null) {
+                    openInEditor(main);
+                    if (editor != null && ("node-academy".equals(templateId) || "blank".equals(templateId))) {
+                        editor.openNodeMode();
+                    }
+                }
+                CodeLoveNotice.success(activity, R.string.cl_project_created);
+            });
+        }, "CodeLove-NewProject").start();
     }
 
     private void newFolder(final File parent) {

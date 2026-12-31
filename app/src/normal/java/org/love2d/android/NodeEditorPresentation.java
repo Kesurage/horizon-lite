@@ -60,6 +60,10 @@ final class NodeEditorPresentation {
             return Workspace.isLightTheme() ? 0xFF7851A0 : 0xFFC2A5EF;
         if (category == NodeGraph.Category.LOGIC)
             return Workspace.isLightTheme() ? 0xFF356D54 : 0xFF87CDAA;
+        if (category == NodeGraph.Category.TEXT)
+            return Workspace.isLightTheme() ? 0xFF8A6D1F : 0xFFE3C870;
+        if (category == NodeGraph.Category.INPUT)
+            return Workspace.isLightTheme() ? 0xFF6B4FA0 : 0xFFBBA6E8;
         if (category == NodeGraph.Category.FLOW)
             return Workspace.isLightTheme() ? 0xFF975130 : 0xFFE6AC8C;
         if (category == NodeGraph.Category.EXTERNAL)
@@ -92,7 +96,8 @@ final class NodeEditorPresentation {
 
     String nodeTitle(NodeGraph.Kind kind) {
         if (kind.isVariableChange() || kind.isAudioControl()) return variantLabel(kind);
-        if (kind.category == NodeGraph.Category.MATH || kind.category == NodeGraph.Category.COMPARISON)
+        if (kind.operator != null && (kind.category == NodeGraph.Category.MATH
+                || kind.category == NodeGraph.Category.COMPARISON || kind.category == NodeGraph.Category.TEXT))
             return variantLabel(kind) + " (" + kind.operator + ")";
         return familyTitle(kind);
     }
@@ -179,6 +184,48 @@ final class NodeEditorPresentation {
             case ANIMATION_CREATE: case ANIMATION_CREATE_SEQUENCE: return activity.getString(R.string.cl_node_animation_create);
             case ANIMATION_STEP: return activity.getString(R.string.cl_node_animation_step);
             case ANIMATION_DRAW: return activity.getString(R.string.cl_node_animation_draw);
+            case KEY_VALUE: return activity.getString(R.string.cl_node_key_value);
+            case MOUSE_X: return activity.getString(R.string.cl_node_mouse_x);
+            case MOUSE_Y: return activity.getString(R.string.cl_node_mouse_y);
+            case MOUSE_BUTTON: return activity.getString(R.string.cl_node_mouse_button);
+            case TOUCH_X: return activity.getString(R.string.cl_node_touch_x);
+            case TOUCH_Y: return activity.getString(R.string.cl_node_touch_y);
+            case FOCUS_VALUE: return activity.getString(R.string.cl_node_focus);
+            case RESIZE_WIDTH: return activity.getString(R.string.cl_node_resize_width);
+            case RESIZE_HEIGHT: return activity.getString(R.string.cl_node_resize_height);
+            case LOOP_INDEX: return activity.getString(R.string.cl_node_loop_index);
+            case JOIN: return activity.getString(R.string.cl_node_join);
+            case NUMBER_TO_TEXT: return activity.getString(R.string.cl_node_to_text);
+            case TEXT_TO_NUMBER: return activity.getString(R.string.cl_node_to_number);
+            case TEXT_LENGTH: return activity.getString(R.string.cl_node_text_length);
+            case RANDOM: return activity.getString(R.string.cl_node_random);
+            case FLOOR: return activity.getString(R.string.cl_node_floor);
+            case CEIL: return activity.getString(R.string.cl_node_ceil);
+            case ABS: return activity.getString(R.string.cl_node_abs);
+            case SQRT: return activity.getString(R.string.cl_node_sqrt);
+            case MINIMUM: return activity.getString(R.string.cl_node_min);
+            case MAXIMUM: return activity.getString(R.string.cl_node_max);
+            case TIME: return activity.getString(R.string.cl_node_time);
+            case KEY_DOWN: return activity.getString(R.string.cl_node_key_down);
+            case MOUSE_X_NOW: return activity.getString(R.string.cl_node_mouse_x_now);
+            case MOUSE_Y_NOW: return activity.getString(R.string.cl_node_mouse_y_now);
+            case MOUSE_DOWN: return activity.getString(R.string.cl_node_mouse_down);
+            case VIBRATE: return activity.getString(R.string.cl_node_vibrate);
+            case WINDOW_TITLE: return activity.getString(R.string.cl_node_window_title);
+            case CALL_NUMBER: return activity.getString(R.string.cl_node_call_number);
+            case CALL_NUMBER_WITH: return activity.getString(R.string.cl_node_call_number_with);
+            case CALL_TEXT: return activity.getString(R.string.cl_node_call_text);
+            case CALL_TEXT_WITH: return activity.getString(R.string.cl_node_call_text_with);
+            case CALL_BOOLEAN: return activity.getString(R.string.cl_node_call_boolean);
+            case CALL_BOOLEAN_WITH: return activity.getString(R.string.cl_node_call_boolean_with);
+            case CALL_NUMBER_WITH2: return activity.getString(R.string.cl_node_call_number_with2);
+            case CALL_TEXT_WITH2: return activity.getString(R.string.cl_node_call_text_with2);
+            case CALL_BOOLEAN_WITH2: return activity.getString(R.string.cl_node_call_boolean_with2);
+            case CALL_FUNCTION_ARG2: return activity.getString(R.string.cl_node_call_function_2);
+            case CALL_FUNCTION_ARG3: return activity.getString(R.string.cl_node_call_function_3);
+            case PRINTF: return activity.getString(R.string.cl_node_printf);
+            case SET_NEW_FONT: return activity.getString(R.string.cl_node_set_new_font);
+            case SET_LINE_WIDTH: return activity.getString(R.string.cl_node_set_line_width);
             default: return kind.title;
         }
     }
@@ -208,6 +255,8 @@ final class NodeEditorPresentation {
             case TABLES: return R.string.cl_node_category_tables;
             case PHYSICS: return R.string.cl_node_category_physics;
             case ANIMATIONS: return R.string.cl_node_category_animations;
+            case TEXT: return R.string.cl_node_category_text;
+            case INPUT: return R.string.cl_node_category_input;
             default: throw new IllegalArgumentException("Unknown node category");
         }
     }

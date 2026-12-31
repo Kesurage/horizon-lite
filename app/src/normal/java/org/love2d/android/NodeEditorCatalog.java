@@ -251,6 +251,8 @@ final class NodeEditorCatalog {
             case TABLES: detail = R.string.cl_node_help_tables; break;
             case PHYSICS: detail = R.string.cl_node_help_physics; break;
             case ANIMATIONS: detail = R.string.cl_node_help_animations; break;
+            case TEXT: detail = R.string.cl_node_help_text; break;
+            case INPUT: detail = R.string.cl_node_help_input; break;
             default: detail = R.string.cl_node_help_debug;
         }
         StringBuilder message = new StringBuilder(activity.getString(detail));

@@ -2096,6 +2096,12 @@ final class CodeEditor {
                 offerNewNodeFile(storage);
                 return;
             }
+            if ("conf.lua".equals(file.getName().toLowerCase(Locale.ROOT))) {
+                // conf.lua holds settings, not a flow; a diagram there would
+                // generate callbacks and break the configuration.
+                CodeLoveNotice.show(activity, R.string.cl_node_conf_text);
+                return;
+            }
             try {
                 // The node storage is created lazily and only knows the
                 // project root; make it list the file's ancestors so the
@@ -2445,7 +2451,9 @@ final class CodeEditor {
         try {
             NodeGraph.Preview preview = graph.preview();
             if (preview.invalidDeltaScope) {
-                CodeLoveNotice.show(activity, R.string.cl_node_delta_scope);
+                CodeLoveNotice.show(activity, preview.scopeKind == NodeGraph.Kind.LOOP_INDEX
+                        ? R.string.cl_node_loop_scope : preview.scopeKind != null && preview.scopeKind != NodeGraph.Kind.UPDATE
+                        ? R.string.cl_node_scope_value : R.string.cl_node_delta_scope);
                 return;
             }
             String metadata = NodeGraphStore.encode(graph);

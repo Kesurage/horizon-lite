@@ -525,7 +525,9 @@ final class NodeEditorView extends FrameLayout {
         if (!canOpenNodeDialog()) return;
         NodeGraph.Preview result = session.graph().preview();
         if (result.invalidDeltaScope) {
-            CodeLoveNotice.show(activity, R.string.cl_node_delta_scope);
+            CodeLoveNotice.show(activity, result.scopeKind == NodeGraph.Kind.LOOP_INDEX
+                    ? R.string.cl_node_loop_scope : result.scopeKind != null && result.scopeKind != NodeGraph.Kind.UPDATE
+                    ? R.string.cl_node_scope_value : R.string.cl_node_delta_scope);
             return;
         }
         if (result.tooLarge) {

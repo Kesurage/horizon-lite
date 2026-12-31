@@ -1,0 +1,5 @@
+; game.project — marks this folder as a game and stores its export settings.
+; Plain key = value lines; the exporter (Android app ▸ Export) reads them.
+title = Node Academy
+main = main.lua
+template = node-academy

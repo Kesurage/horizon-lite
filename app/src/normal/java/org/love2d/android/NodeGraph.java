@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, TEXT, COMPARISON, LOGIC, FLOW, INPUT, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY, TABLE;
         boolean accepts(ValueType output) {
@@ -167,7 +167,85 @@ final class NodeGraph {
                 numeric("frameHeight", "32"), new Input("frameSequence", ValueType.TEXT, "1,2,3,4"), numeric("fps", "8")),
         ANIMATION_STEP("update_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null),
         ANIMATION_DRAW("draw_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null,
-                numeric("X", "0"), numeric("Y", "0"), numeric("angle", "0"), numeric("scale", "1"));
+                numeric("X", "0"), numeric("Y", "0"), numeric("angle", "0"), numeric("scale", "1")),
+
+        // ---- v1.10: values that only exist inside their own callback (scoped)
+        KEY_VALUE("key", new Kind[]{KEY_PRESSED, KEY_RELEASED}, "key", ValueType.TEXT),
+        MOUSE_X("mouse x", new Kind[]{MOUSE_PRESSED, MOUSE_RELEASED}, "x", ValueType.NUMBER),
+        MOUSE_Y("mouse y", new Kind[]{MOUSE_PRESSED, MOUSE_RELEASED}, "y", ValueType.NUMBER),
+        MOUSE_BUTTON("mouse button", new Kind[]{MOUSE_PRESSED, MOUSE_RELEASED}, "button", ValueType.NUMBER),
+        TOUCH_X("touch x", new Kind[]{TOUCH_PRESSED, TOUCH_MOVED, TOUCH_RELEASED}, "x", ValueType.NUMBER),
+        TOUCH_Y("touch y", new Kind[]{TOUCH_PRESSED, TOUCH_MOVED, TOUCH_RELEASED}, "y", ValueType.NUMBER),
+        FOCUS_VALUE("focus", new Kind[]{FOCUS}, "focus", ValueType.BOOLEAN),
+        RESIZE_WIDTH("resize width", new Kind[]{RESIZE}, "w", ValueType.NUMBER),
+        RESIZE_HEIGHT("resize height", new Kind[]{RESIZE}, "h", ValueType.NUMBER),
+        // The counter of the nearest enclosing "for" body.
+        LOOP_INDEX("index", (Kind[]) null, "_cl_i", ValueType.NUMBER),
+
+        // ---- v1.10: text
+        JOIN("join", null, Category.TEXT, null, ValueType.TEXT, "..",
+                new Input("A", ValueType.ANY, ""), new Input("B", ValueType.ANY, "")),
+        NUMBER_TO_TEXT("to text", null, Category.TEXT, null, ValueType.TEXT, null, "tostring",
+                new Input("number", ValueType.NUMBER, "0")),
+        TEXT_TO_NUMBER("to number", null, Category.TEXT, null, ValueType.NUMBER, null, "tonumber",
+                new Input("text", ValueType.TEXT, "0")),
+        TEXT_LENGTH("length", null, Category.TEXT, null, ValueType.NUMBER, "#",
+                new Input("text", ValueType.ANY, "")),
+
+        // ---- v1.10: math functions and randomness
+        RANDOM("random", null, Category.MATH, null, ValueType.NUMBER, null, "love.math.random",
+                numeric("minimum", "1"), numeric("maximum", "10")),
+        FLOOR("floor", null, Category.MATH, null, ValueType.NUMBER, null, "math.floor", numeric("value", "0")),
+        CEIL("ceil", null, Category.MATH, null, ValueType.NUMBER, null, "math.ceil", numeric("value", "0")),
+        ABS("absolute", null, Category.MATH, null, ValueType.NUMBER, null, "math.abs", numeric("value", "0")),
+        SQRT("square root", null, Category.MATH, null, ValueType.NUMBER, null, "math.sqrt", numeric("value", "1")),
+        MINIMUM("minimum", null, Category.MATH, null, ValueType.NUMBER, null, "math.min",
+                numeric("A", "0"), numeric("B", "0")),
+        MAXIMUM("maximum", null, Category.MATH, null, ValueType.NUMBER, null, "math.max",
+                numeric("A", "0"), numeric("B", "0")),
+        TIME("time", null, Category.MATH, null, ValueType.NUMBER, null, "love.timer.getTime"),
+
+        // ---- v1.10: live device input (usable anywhere)
+        KEY_DOWN("key down", null, Category.INPUT, null, ValueType.BOOLEAN, null, "love.keyboard.isDown",
+                new Input("key", ValueType.TEXT, "left")),
+        MOUSE_X_NOW("love.mouse.getX", null, Category.INPUT, null, ValueType.NUMBER, null, "love.mouse.getX"),
+        MOUSE_Y_NOW("love.mouse.getY", null, Category.INPUT, null, ValueType.NUMBER, null, "love.mouse.getY"),
+        MOUSE_DOWN("mouse down", null, Category.INPUT, null, ValueType.BOOLEAN, null, "love.mouse.isDown",
+                numeric("button", "1")),
+        VIBRATE("love.system.vibrate", null, Category.INPUT, null, null, null, numeric("seconds", "0.3")),
+        WINDOW_TITLE("love.window.setTitle", null, Category.INPUT, null, null, null,
+                new Input("title", ValueType.TEXT, "My game")),
+
+        // ---- v1.10: call a Lua function that returns a value
+        CALL_NUMBER("call_number", ValueType.TEXT, true, ValueType.NUMBER),
+        CALL_NUMBER_WITH("call_number_with", ValueType.TEXT, true, ValueType.NUMBER,
+                new Input("argument", ValueType.ANY, "")),
+        CALL_TEXT("call_text", ValueType.TEXT, true, ValueType.TEXT),
+        CALL_TEXT_WITH("call_text_with", ValueType.TEXT, true, ValueType.TEXT,
+                new Input("argument", ValueType.ANY, "")),
+        CALL_BOOLEAN("call_boolean", ValueType.TEXT, true, ValueType.BOOLEAN),
+        CALL_BOOLEAN_WITH("call_boolean_with", ValueType.TEXT, true, ValueType.BOOLEAN,
+                new Input("argument", ValueType.ANY, "")),
+        CALL_NUMBER_WITH2("call_number_with2", ValueType.TEXT, true, ValueType.NUMBER,
+                new Input("argument1", ValueType.ANY, ""), new Input("argument2", ValueType.ANY, "")),
+        CALL_TEXT_WITH2("call_text_with2", ValueType.TEXT, true, ValueType.TEXT,
+                new Input("argument1", ValueType.ANY, ""), new Input("argument2", ValueType.ANY, "")),
+        CALL_BOOLEAN_WITH2("call_boolean_with2", ValueType.TEXT, true, ValueType.BOOLEAN,
+                new Input("argument1", ValueType.ANY, ""), new Input("argument2", ValueType.ANY, "")),
+
+        // ---- v1.10: calls with several arguments, wrapped text, font size
+        CALL_FUNCTION_ARG2("call_function_2", null, Category.EXTERNAL, ValueType.TEXT, null, null,
+                new Input("argument1", ValueType.ANY, ""), new Input("argument2", ValueType.ANY, "")),
+        CALL_FUNCTION_ARG3("call_function_3", null, Category.EXTERNAL, ValueType.TEXT, null, null,
+                new Input("argument1", ValueType.ANY, ""), new Input("argument2", ValueType.ANY, ""),
+                new Input("argument3", ValueType.ANY, "")),
+        PRINTF("love.graphics.printf", null, Category.GRAPHICS, null, null, null,
+                new Input("value", ValueType.ANY, "Hello"), numeric("X", "20"), numeric("Y", "20"),
+                numeric("width", "300")),
+        SET_NEW_FONT("love.graphics.setNewFont", null, Category.GRAPHICS, null, null, null,
+                numeric("size", "24")),
+        SET_LINE_WIDTH("love.graphics.setLineWidth", null, Category.GRAPHICS, null, null, null,
+                numeric("width", "2"));
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -175,6 +253,31 @@ final class NodeGraph {
         final ValueType parameterType, dataOutputType;
         final String operator;
         private final Input[] inputs;
+        /** Lua function a value node evaluates to (its inputs are the arguments). */
+        String luaFunction;
+        /** Callbacks whose parameters a scoped value stands for, and the Lua name it emits. */
+        private Kind[] scopeEvents;
+        private String scopedValue;
+        /** True for the external calls that produce a value. */
+        boolean callResult;
+
+        /** A callback parameter such as {@code key} or {@code x}, valid only inside its callbacks. */
+        Kind(String title, Kind[] scopeEvents, String scopedValue, ValueType type) {
+            this(title, null, Category.VALUES, null, type, null);
+            this.scopeEvents = scopeEvents;
+            this.scopedValue = scopedValue;
+        }
+        /** Function-style value: {@code luaFunction(inputs...)}. */
+        Kind(String title, ValueType ignored, Category category, ValueType parameterType,
+                ValueType dataOutputType, String operator, String luaFunction, Input... inputs) {
+            this(title, null, category, parameterType, dataOutputType, operator, inputs);
+            this.luaFunction = luaFunction;
+        }
+        /** External call returning a value (the name is the module:function reference). */
+        Kind(String title, ValueType parameterType, boolean call, ValueType dataOutputType, Input... inputs) {
+            this(title, null, Category.EXTERNAL, parameterType, dataOutputType, null, inputs);
+            this.callResult = call;
+        }
 
         Kind(String title, String callbackParameters) {
             this(title, callbackParameters, Category.EVENTS, null, null, null);
@@ -219,8 +322,15 @@ final class NodeGraph {
             this.dataOutputType = dataOutputType;
             this.operator = operator;
             this.inputs = inputs;
+            this.luaFunction = null;
+            this.scopeEvents = null;
+            this.scopedValue = null;
+            this.callResult = false;
         }
         int inputCount() { return inputs.length; }
+        boolean isScopedValue() { return scopedValue != null; }
+        boolean isLoopIndex() { return this == LOOP_INDEX; }
+        boolean isTextFunction() { return category == Category.TEXT; }
         Input inputAt(int index) { return inputs[index]; }
 
         /** Presentation families only: existing serialized Kind names and Lua semantics remain stable. */
@@ -238,7 +348,7 @@ final class NodeGraph {
             if (isAudioControl()) return AUDIO_PLAY;
             if (isVariableChange()) return INCREASE_VARIABLE;
             if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
-            if (category == Category.MATH) return ADD;
+            if (category == Category.MATH && operator != null) return ADD;
             if (category == Category.COMPARISON) return EQUAL;
             return this;
         }
@@ -256,7 +366,7 @@ final class NodeGraph {
         }
 
         boolean isConfigurableVariant() {
-            return isVariable() || category == Category.MATH || category == Category.COMPARISON
+            return isVariable() || (category == Category.MATH && operator != null) || category == Category.COMPARISON
                     || isAudioControl() || isTypedTableOperation();
         }
 
@@ -325,7 +435,7 @@ final class NodeGraph {
         return true;
     }
 
-    static final int MAX_NODES = 200;
+    static final int MAX_NODES = 400;
     static final int MAX_SOURCE_BYTES = 512 * 1024;
     static final class Node {
         Kind kind;
@@ -471,7 +581,11 @@ final class NodeGraph {
             text = kind.isNamedPhysics() ? "body" : kind.isAnimation() ? "animation"
                     : kind.isTable() ? "items" : kind.isMedia() ? kind.category == Category.IMAGES ? "image" : "sound"
                     : kind.hasNamedParameter() ? kind == Kind.REQUIRE_MODULE ? "module"
-                    : kind == Kind.CALL_FUNCTION || kind == Kind.CALL_FUNCTION_ARG ? "print"
+                    : kind == Kind.CALL_FUNCTION || kind == Kind.CALL_FUNCTION_ARG
+                        || kind == Kind.CALL_FUNCTION_ARG2 || kind == Kind.CALL_FUNCTION_ARG3 ? "print"
+                    : kind == Kind.CALL_NUMBER || kind == Kind.CALL_NUMBER_WITH ? "os.clock"
+                    : kind == Kind.CALL_TEXT || kind == Kind.CALL_TEXT_WITH ? "os.date"
+                    : kind.callResult ? "love.window.hasFocus"
                     : "value" : defaultValue(kind.parameterType);
         }
     }
@@ -1264,14 +1378,20 @@ final class NodeGraph {
         final String code;
         final int disconnectedActions;
         final boolean tooLarge, invalidDeltaScope;
+        /** The scoped value that was used outside its callback, when invalidDeltaScope is set. */
+        final Kind scopeKind;
         Preview(String code, int disconnectedActions, boolean tooLarge) {
             this(code, disconnectedActions, tooLarge, false);
         }
         Preview(String code, int disconnectedActions, boolean tooLarge, boolean invalidDeltaScope) {
+            this(code, disconnectedActions, tooLarge, invalidDeltaScope, null);
+        }
+        Preview(String code, int disconnectedActions, boolean tooLarge, boolean invalidDeltaScope, Kind scopeKind) {
             this.code = code;
             this.disconnectedActions = disconnectedActions;
             this.tooLarge = tooLarge;
             this.invalidDeltaScope = invalidDeltaScope;
+            this.scopeKind = scopeKind;
         }
 
         boolean isRunnable() {
@@ -1289,27 +1409,71 @@ final class NodeGraph {
 
     // A data expression can be shared by multiple callbacks. Follow both execution
     // and data dependencies from every other event before emitting any Lua.
-    private boolean usesUpdateDelta(Node node, java.util.Set<Node> visited) {
+    private boolean usesScoped(Node node, Kind scoped, java.util.Set<Node> visited) {
         if (node == null || !visited.add(node)) return false;
-        if (node.kind == Kind.UPDATE) return true;
+        if (node.kind == scoped) return true;
         for (Node source : node.sources)
-            if (usesUpdateDelta(source, visited)) return true;
+            if (usesScoped(source, scoped, visited)) return true;
         for (int port = 0; port < node.kind.executionOutputCount(); port++)
-            if (usesUpdateDelta(node.executionTarget(port), visited)) return true;
+            if (usesScoped(node.executionTarget(port), scoped, visited)) return true;
         return false;
     }
 
+    /** dt, key, x, y... may only be consumed by the callback that provides them. */
     boolean hasInvalidDeltaScope() {
-        java.util.Set<Node> visited = new java.util.HashSet<>();
-        for (Node event : nodes)
-            if (event.kind.isEvent() && event.kind != Kind.UPDATE
-                    && usesUpdateDelta(event, visited)) return true;
+        for (Kind scoped : Kind.values()) {
+            if (!scoped.isScopedValue() || scoped.isLoopIndex() || scoped.scopeEvents == null) continue;
+            for (Node event : nodes) {
+                if (!event.kind.isEvent()) continue;
+                boolean allowed = false;
+                for (Kind owner : scoped.scopeEvents) if (owner == event.kind) allowed = true;
+                if (!allowed && usesScoped(event, scoped, new java.util.HashSet<>())) {
+                    scopeKind = scoped;
+                    return true;
+                }
+            }
+        }
+        return hasInvalidLoopScope();
+    }
+
+    /** Set when hasInvalidDeltaScope() finds a misuse, so the editor can name it. */
+    private Kind scopeKind;
+
+    /** The loop index may only feed actions inside the body of a "for". */
+    private boolean hasInvalidLoopScope() {
+        boolean anyIndex = false;
+        for (Node node : nodes) if (node.kind.isLoopIndex()) anyIndex = true;
+        if (!anyIndex) return false;
+        java.util.Set<Node> inside = new java.util.HashSet<>();
+        java.util.ArrayDeque<Node> queue = new java.util.ArrayDeque<>();
+        for (Node node : nodes)
+            if (node.kind == Kind.FOR && node.executionTarget(1) != null) queue.add(node.executionTarget(1));
+        while (!queue.isEmpty()) {
+            Node node = queue.poll();
+            if (!inside.add(node)) continue;
+            for (int port = 0; port < node.kind.executionOutputCount(); port++)
+                if (node.executionTarget(port) != null) queue.add(node.executionTarget(port));
+        }
+        for (Node action : nodes)
+            if (action.kind.input && !inside.contains(action) && dependsOnLoopIndex(action, new java.util.HashSet<>())) {
+                scopeKind = Kind.LOOP_INDEX;
+                return true;
+            }
+        return false;
+    }
+
+    private boolean dependsOnLoopIndex(Node node, java.util.Set<Node> visited) {
+        if (node == null || !visited.add(node)) return false;
+        if (node.kind.isLoopIndex()) return true;
+        for (Node source : node.sources)
+            if (dependsOnLoopIndex(source, visited)) return true;
         return false;
     }
 
     /** Generate deterministic Lua source from event-rooted execution chains only. */
     Preview preview() {
-        if (hasInvalidDeltaScope()) return new Preview("", 0, false, true);
+        scopeKind = null;
+        if (hasInvalidDeltaScope()) return new Preview("", 0, false, true, scopeKind);
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
         boolean variables = false, media = false, tables = false, physics = false, animations = false;
@@ -1377,6 +1541,15 @@ final class NodeGraph {
                 code.append(indent).append("end\n");
                 // Either body may have written variables or called external Lua.
                 expressions.invalidate();
+            } else if (action.kind.category == Category.INPUT) {
+                StringBuilder call = new StringBuilder().append(indent).append(action.kind.title).append('(');
+                for (int port = 0; port < action.kind.inputCount(); port++) {
+                    if (port > 0) call.append(", ");
+                    String value = expressions.input(action, port);
+                    if (action.kind.inputAt(port).type == ValueType.ANY) value = "tostring(" + value + ")";
+                    call.append(value);
+                }
+                code.append(call).append(")\n");
             } else if (action.kind.category == Category.GRAPHICS) {
                 // Evaluate dependencies before writing the complete statement.
                 java.util.ArrayList<String> arguments = new java.util.ArrayList<>();
@@ -1384,7 +1557,7 @@ final class NodeGraph {
                     arguments.add(quoteLua("fill"));
                 for (int port = 0; port < action.kind.inputCount(); port++) {
                     String value = expressions.input(action, port);
-                    if (action.kind == Kind.GRAPHICS_PRINT && port == 0)
+                    if ((action.kind == Kind.GRAPHICS_PRINT || action.kind == Kind.PRINTF) && port == 0)
                         value = "tostring(" + value + ")";
                     arguments.add(value);
                 }
@@ -1407,10 +1580,15 @@ final class NodeGraph {
             } else if (action.kind.isExternal()) {
                 if (action.kind == Kind.REQUIRE_MODULE) {
                     code.append(indent).append("require(").append(quoteLua(action.text)).append(")\n");
-                } else if (action.kind == Kind.CALL_FUNCTION || action.kind == Kind.CALL_FUNCTION_ARG) {
-                    String argument = action.kind.inputCount() == 0 ? "" : expressions.input(action, 0);
-                    code.append(indent).append(externalAccess(action.text)).append('(')
-                            .append(argument).append(")\n");
+                } else if (action.kind.inputCount() > 0 || action.kind == Kind.CALL_FUNCTION) {
+                    // call_function / call_function_arg / call_function_2 / call_function_3
+                    StringBuilder call = new StringBuilder().append(indent)
+                            .append(externalAccess(action.text)).append('(');
+                    for (int port = 0; port < action.kind.inputCount(); port++) {
+                        if (port > 0) call.append(", ");
+                        call.append(expressions.input(action, port));
+                    }
+                    code.append(call).append(")\n");
                 } else {
                     String value = expressions.input(action, 0);
                     code.append(indent).append(externalAccess(action.text)).append(" = ")
@@ -1677,40 +1855,57 @@ final class NodeGraph {
 
         String output(Node node) {
             if (node.kind == Kind.UPDATE) return "dt";
+            if (node.kind.isScopedValue()) return node.kind.scopedValue;
             if (node.kind.isVariable()) {
                 ValueType type = node.kind.variableType();
                 return "(" + variableAccess(node) + " or " + literalLua(type, defaultValue(type)) + ")";
             }
-            if (node.kind.isExternal()) return externalAccess(node.text);
+            if (node.kind.isExternal() && !node.kind.callResult) return externalAccess(node.text);
             if (node.kind.category == Category.GRAPHICS) return node.kind.title + "()";
             if (node.kind == Kind.TABLE_LENGTH) return "(#" + listAccess(node) + ")";
             if (node.kind.isPhysics() && node.kind != Kind.PHYSICS_TOUCHING) {
                 String value = bodyAccess(node) + ":" + node.kind.title + "()";
                 return node.kind == Kind.PHYSICS_ANGLE ? "math.deg(" + value + ")" : value;
             }
-            if (node.kind.operator == null && !node.kind.isCalculatedRead())
+            if (node.kind.operator == null && node.kind.luaFunction == null && !node.kind.callResult
+                    && !node.kind.isCalculatedRead())
                 return literalLua(node.kind.parameterType, node.text);
             int index = nodes.indexOf(node);
             if (lazy) return lazyOutput(node, index);
             String name = "_cl_values[" + (index + 1) + "]";
             if (!emitted[index]) {
-                String left = input(node, 0);
+                String left = node.kind.inputCount() > 0 ? input(node, 0) : null;
                 String right = node.kind.inputCount() == 2 ? input(node, 1) : null;
                 if (!tableCreated) {
                     code.append(indent).append("local _cl_values = {}\n");
                     tableCreated = true;
                 }
                 code.append(indent).append(name).append(" = ");
-                if (node.kind.isTableRead()) code.append(listRead(node, left));
-                else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
-                else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
-                else code.append("(").append(left).append(") ").append(node.kind.operator)
-                        .append(" (").append(right).append(")");
+                code.append(expression(node, left, right));
                 code.append('\n');
                 checkSourceLength(code);
                 emitted[index] = true;
             }
             return name;
+        }
+
+        /** The Lua expression for a computed value: operator, function call or external call. */
+        private String expression(Node node, String left, String right) {
+            Kind kind = node.kind;
+            if (kind.isTableRead()) return listRead(node, left);
+            if (kind == Kind.PHYSICS_TOUCHING) return physicsRead(node, left);
+            if (kind == Kind.NOT) return "not (" + left + ")";
+            if (kind.luaFunction != null || kind.callResult) {
+                StringBuilder call = new StringBuilder(kind.callResult ? externalAccess(node.text) : kind.luaFunction);
+                call.append('(');
+                for (int port = 0; port < kind.inputCount(); port++) {
+                    if (port > 0) call.append(", ");
+                    call.append(input(node, port));
+                }
+                return call.append(')').toString();
+            }
+            if (right == null) return kind.operator + " (" + left + ")";
+            return "(" + left + ") " + kind.operator + " (" + right + ")";
         }
 
         /** Declare each operator once; Lua invokes its dependencies only when needed. */
@@ -1723,16 +1918,12 @@ final class NodeGraph {
                     tableCreated = true;
                 }
                 // Recursive calls emit declarations, not evaluations.
-                String left = input(node, 0);
+                String left = node.kind.inputCount() > 0 ? input(node, 0) : null;
                 String right = node.kind.inputCount() == 2 ? input(node, 1) : null;
                 code.append(indent).append(function).append(" = function()\n")
                         .append(indent).append("    if not _cl_calc.ready").append(key).append(" then\n")
                         .append(indent).append("        _cl_calc.values").append(key).append(" = ");
-                if (node.kind.isTableRead()) code.append(listRead(node, left));
-                else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
-                else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
-                else code.append("(").append(left).append(") ").append(node.kind.operator)
-                        .append(" (").append(right).append(")");
+                code.append(expression(node, left, right));
                 code.append('\n').append(indent).append("        _cl_calc.ready").append(key).append(" = true\n")
                         .append(indent).append("    end\n")
                         .append(indent).append("    return _cl_calc.values").append(key).append('\n')
