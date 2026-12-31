@@ -114,7 +114,7 @@ final class HorizonsTemplates {
     // ------------------------------------------------------------ new game project
 
     /** Bundled project templates for "New game project" (assets/templates/<id>). */
-    static final String[] TEMPLATE_IDS = { "node-academy", "blank" };
+    static final String[] TEMPLATE_IDS = { "blank" };
 
     /**
      * v1.10.0: creates a complete game folder from a bundled template:

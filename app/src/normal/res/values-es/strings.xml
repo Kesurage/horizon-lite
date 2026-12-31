@@ -602,7 +602,6 @@
     <string name="cl_new_project">Nuevo proyecto de juego</string>
     <string name="cl_new_project_in">Nuevo proyecto de juego en %1$s</string>
     <string name="cl_new_project_template">Elige un punto de partida</string>
-    <string name="cl_template_node_academy">Node Academy — un juego completo que enseña el sistema de nodos (6 unidades, 9 ejemplos)</string>
     <string name="cl_template_blank">Juego en blanco — la misma estructura con un diagrama pequeño para crecer</string>
     <string name="cl_project_created">Proyecto de juego creado.</string>
     <string name="cl_project_create_failed">No se pudo crear el proyecto (la carpeta existe o el almacenamiento lo rechazó).</string>
@@ -661,4 +660,27 @@
     <string name="cl_node_call_number_with2">llamar con 2 argumentos → número</string>
     <string name="cl_node_call_text_with2">llamar con 2 argumentos → texto</string>
     <string name="cl_node_call_boolean_with2">llamar con 2 argumentos → sí/no</string>
+    <!-- v1.11.0 rework del sistema de nodos -->
+    <string name="cl_node_category_functions">Funciones y Lua</string>
+    <string name="cl_node_help_functions">Un nodo Function convierte el diagrama en un módulo Lua: cada función pasa a ser module.name() y el archivo termina con return, así que tu Lua normal puede cargarlo con require(\"archivo\") y llamarlo. Los nodos Lua expression contienen una línea de Lua real (por ejemplo love.timer.getTime() * 2) cuando un valor es más fácil de escribir que de conectar. Return termina la función o evento actual.</string>
+    <string name="cl_node_help_while">While repite el cuerpo mientras la condición sea verdadera. La condición se comprueba antes de cada vuelta; algo en el cuerpo debe hacerla falsa.</string>
+    <string name="cl_node_function">Función</string>
+    <string name="cl_node_function_name">Nombre de la función</string>
+    <string name="cl_node_while">Mientras</string>
+    <string name="cl_node_return">Devolver</string>
+    <string name="cl_node_return_number">Devolver número</string>
+    <string name="cl_node_return_text">Devolver texto</string>
+    <string name="cl_node_return_boolean">Devolver verdadero/falso</string>
+    <string name="cl_node_expression_number">Expresión Lua</string>
+    <string name="cl_node_expression_text">Expresión Lua de texto</string>
+    <string name="cl_node_expression_label">Expresión Lua (una línea)</string>
+    <string name="cl_node_function_name_invalid">Dale un nombre a la función: solo letras, dígitos o _.</string>
+    <string name="cl_node_more">Más</string>
+    <string name="cl_node_fit">Ajustar a pantalla</string>
+    <string name="cl_node_generated_banner">Generado desde el diagrama de nodos. Edita el diagrama (NODES) o desbloquea este archivo como Lua normal.</string>
+    <string name="cl_node_open_in_nodes">Abrir en NODES</string>
+    <string name="cl_node_unlock_lua">Desbloquear como Lua</string>
+    <string name="cl_node_unlock_confirm">¿Quitar el diagrama y conservar el código actual como archivo Lua normal? El diagrama no se podrá recuperar.</string>
+    <string name="cl_node_unlocked">Desbloqueado: ahora es un archivo Lua normal.</string>
+    <string name="cl_node_connect_hint">Arrastra desde un punto para conectar. Mantén pulsado el lienzo para añadir un nodo ahí.</string>
 </resources>

@@ -1,5 +1,41 @@
 # Release notes & signing
 
+## v1.11.0 (node editor rework: one bottom bar, fit-to-screen, Functions & Lua nodes, clear text sync, faster start)
+
+- NODE EDITOR UI — reworked for phones in both orientations:
+  - The nine-button left column (400dp tall, unreachable bottom half in
+    landscape) is replaced by one horizontal bottom bar: Add, Delete,
+    Disconnect, Parameters, More (Duplicate / Help / Organise / Code preview /
+    Save) and − / fit % / +. The canvas uses the full width and height above it.
+  - Nodes are wider (168dp) with larger text and 6dp ports; the connection
+    touch radius is 26dp (was 16). Titles get a real ellipsis instead of being cut.
+  - A diagram opens fitted to the screen instead of at its top-left corner;
+    the percentage button re-fits. Pinch and buttons share one zoom range (25–250 %).
+  - Only visible nodes are drawn, node captions are cached, and the header tint
+    no longer uses clipPath — large diagrams pan smoothly.
+  - The node library is a tall panel in portrait and a wide, full-height panel
+    in landscape. The canvas and the find bar are built on first use, so the
+    app starts faster.
+- NODES ↔ TEXT SYNC — a file with a diagram is node-owned: its text tab is
+  read-only with a banner ("Generated from the node diagram") and two actions:
+  Open in NODES, or Unlock as Lua (removes the diagram, keeps the code). The
+  old "Lua changed / saving blocked" conflict can no longer happen.
+- FUNCTIONS & LUA NODES (LuaNodeEditor-style) — new category:
+  - Function: a named event that makes the file a Lua module
+    (`function _cl_module.name()` … `return _cl_module`), so hand-written
+    Lua can `require` it and other diagrams can call it with Call nodes.
+  - Return / Return number / Return text / Return boolean.
+  - While loop (re-evaluates its condition every pass; the generated code is
+    `while true do if not cond then break end … end`).
+  - Lua expression / Lua text expression: one line of real Lua as a value.
+- REMOVED — the Node Academy sample project and its generator (app size).
+  New game project now creates the Blank game directly.
+- FIX — Workshop folder plugins installed one level too deep (from v1.10.0).
+- GUIDE — a 23-page Node Editor Guide (PDF) ships with the release: every
+  node, connections, variables, flow, input, graphics, mixing nodes with your
+  own Lua (modules, external calls, expressions), reading generated code,
+  debugging, a complete worked example and a learning path.
+
 ## v1.10.0 (Node Academy template, New game project, bigger node library, plugin install fix)
 
 - NODE ACADEMY — a template project that teaches the node system 0 → 100 %:

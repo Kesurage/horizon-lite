@@ -3744,13 +3744,9 @@ public final class Workspace {
                 return translatedNameError(FileOps.checkName(target, name));
             },
             text -> {
-                final String name = text.trim();
-                ui.choose(activity.getString(R.string.cl_new_project_template),
-                    Arrays.asList(activity.getString(R.string.cl_template_node_academy),
-                        activity.getString(R.string.cl_template_blank)),
-                    activity.getString(R.string.cl_cancel),
-                    Arrays.asList(() -> scaffoldProject(target, name, "node-academy"),
-                        () -> scaffoldProject(target, name, "blank")));
+                // v1.11.0: one bundled template (Blank game); the Node Academy
+                // sample project was removed to keep the app small.
+                scaffoldProject(target, text.trim(), HorizonsTemplates.TEMPLATE_IDS[0]);
             });
     }
 

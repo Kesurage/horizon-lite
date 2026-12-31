@@ -163,6 +163,11 @@ final class CodeEditor {
 
     // ---- node editor (CodeLove 1.4 node system port) ---------------------
     private NodeEditorView nodeEditor;
+    private LinearLayout nodeBanner;
+    private TextView viewBannerText, viewBannerOpen, viewBannerUnlock;
+    /** Absolute paths of tabs known to own a diagram (cleared when diagrams change). */
+    private final java.util.HashSet<String> nodeOwnedCache = new java.util.HashSet<>();
+    private final java.util.HashSet<String> nodePlainCache = new java.util.HashSet<>();
     private boolean nodeMode;
     private ProjectStorage nodeStorage;
     /** Supplies the project storage the node editor reads and writes. */
@@ -322,10 +327,7 @@ final class CodeEditor {
 
         // v1.4.3 restore: in-file FIND bar — hidden until the header SEARCH
         // button opens it. Query + live count + prev/next + close.
-        findBar = buildFindBar();
-        findBar.setVisibility(View.GONE);
-        view.addView(findBar, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // v1.11.0: the find bar is built on first use (see findBar()), right here.
 
         headerDivider = new View(activity);
         View divider = headerDivider;
@@ -334,6 +336,33 @@ final class CodeEditor {
             ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
         dividerLp.setMargins(0, dp(10), 0, dp(6));
         view.addView(divider, dividerLp);
+
+        // v1.11.0: a file that owns a node diagram is generated code. Its text
+        // tab is read-only and says so, instead of letting hand edits and the
+        // diagram drift apart (the old "Lua changed / saving blocked" conflict).
+        nodeBanner = new LinearLayout(activity);
+        nodeBanner.setOrientation(LinearLayout.VERTICAL);
+        nodeBanner.setPadding(dp(12), dp(8), dp(12), dp(8));
+        nodeBanner.addView(viewBannerText = new TextView(activity), new LinearLayout.LayoutParams(-1, -2));
+        viewBannerText.setTextSize(12);
+        viewBannerText.setTextColor(Workspace.COLOR_TEXT);
+        LinearLayout bannerActions = new LinearLayout(activity);
+        bannerActions.setOrientation(LinearLayout.HORIZONTAL);
+        bannerActions.setGravity(Gravity.END);
+        viewBannerOpen = bannerButton(R.string.cl_node_open_in_nodes, true);
+        viewBannerUnlock = bannerButton(R.string.cl_node_unlock_lua, false);
+        LinearLayout.LayoutParams actionLp = new LinearLayout.LayoutParams(-2, dp(32));
+        actionLp.leftMargin = dp(8);
+        bannerActions.addView(viewBannerUnlock, actionLp);
+        bannerActions.addView(viewBannerOpen, actionLp);
+        nodeBanner.addView(bannerActions, new LinearLayout.LayoutParams(-1, -2));
+        viewBannerOpen.setOnClickListener(v -> {
+            if (!nodeMode) toggleNodeMode();
+        });
+        viewBannerUnlock.setOnClickListener(v -> unlockDiagram());
+        nodeBanner.setVisibility(View.GONE);
+        view.addView(nodeBanner, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Sora gerencia a edicao, os numeros de linha, a selecao e a rolagem.
         soraInput = new io.github.rosemoe.sora.widget.CodeEditor(activity);
@@ -408,10 +437,8 @@ final class CodeEditor {
         // Node editor (CodeLove 1.4 port): a second full-area surface that
         // replaces the text editor while node mode is on. Same weight, so
         // only the visible one takes the space.
-        nodeEditor = new NodeEditorView(activity, this::renderTabStrip, this::saveNodeDiagram);
-        nodeEditor.setVisibility(View.GONE);
-        view.addView(nodeEditor, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        // v1.11.0: the canvas is built on first use (see nodeEditor(boolean)),
+        // so startup no longer pays for ~80 views nobody sees yet.
 
         // Tela inicial do modo vertical, sem criar nenhum arquivo ficticio.
         emptyState = new LinearLayout(activity);
@@ -1198,6 +1225,7 @@ final class CodeEditor {
         saveFailureNotified = false;
         title.setText(file.getName());
         updateEmptyState();
+        updateNodeOwnedState();
         scheduleLuaDiagnostics();
         soraParameterHints.setEnabled(highlightLua);
         soraOutdent.setEnabled(highlightLua);
@@ -1328,6 +1356,7 @@ final class CodeEditor {
         finally { loading = false; }
         title.setText("");
         updateEmptyState();
+        updateNodeOwnedState();
         runLuaDiagnostics();
         renderTabStrip();
         listener.onClosed();
@@ -1827,7 +1856,7 @@ final class CodeEditor {
 
     /** Opens/toggles the in-file find bar (header SEARCH button). */
     void toggleFindBar() {
-        if (findBar == null) return;
+        if (findBar() == null) return;
         if (findBar.getVisibility() == View.VISIBLE) {
             closeFindBar();
         } else {
@@ -2059,6 +2088,38 @@ final class CodeEditor {
 
     // ------------------------------------------ node editor (CodeLove 1.4 port)
 
+    /** The in-file find bar, created the first time SEARCH opens it. */
+    private LinearLayout findBar() {
+        if (findBar == null) {
+            findBar = buildFindBar();
+            findBar.setVisibility(View.GONE);
+            findBar.setBackgroundColor(Workspace.SHEET_CONTROL_TOP);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            int index = headerDivider == null ? -1 : view.indexOfChild(headerDivider);
+            if (index >= 0) view.addView(findBar, index, lp);
+            else view.addView(findBar, lp);
+        }
+        return findBar;
+    }
+
+    /**
+     * The node canvas, created on demand and inserted above the empty state so
+     * the z-order matches the old eager layout.
+     */
+    private NodeEditorView nodeEditor(boolean create) {
+        if (nodeEditor == null && create) {
+            nodeEditor = new NodeEditorView(activity, this::renderTabStrip, this::saveNodeDiagram);
+            nodeEditor.setVisibility(View.GONE);
+            int index = emptyState == null ? -1 : view.indexOfChild(emptyState);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            if (index >= 0) view.addView(nodeEditor, index, lp);
+            else view.addView(nodeEditor, lp);
+        }
+        return nodeEditor;
+    }
+
     /** Workspace supplies the project storage for the active project. */
     void setNodeStorageSource(NodeStorageSource source) {
         this.nodeStorageSource = source;
@@ -2073,7 +2134,7 @@ final class CodeEditor {
 
     /** Switches between the text editor and the node canvas for this file. */
     void toggleNodeMode() {
-        if (nodeEditor == null) return;
+        if (nodeEditor(true) == null) return;
         if (!nodeMode) {
             ProjectStorage storage = nodeStorageSource == null ? null : nodeStorageSource.storage();
             if (file == null) {
@@ -2131,6 +2192,8 @@ final class CodeEditor {
                     // starter diagram (two event chains) — never a blank void.
                     seedNewDiagram(storage, file);
                     seeded = true;
+                    nodeOwnedCache.add(file.getAbsolutePath());
+                    nodePlainCache.remove(file.getAbsolutePath());
                 }
                 EditorRecoveryStore.Target target = storage.recoveryTarget(file);
                 nodeStorage = storage;
@@ -2151,6 +2214,7 @@ final class CodeEditor {
             soraInput.requestFocus();
         }
         setActiveMode(nodeMode ? MODE_NODES : MODE_CODE);
+        updateNodeOwnedState();
         renderTabStrip();
     }
 
@@ -2439,6 +2503,84 @@ final class CodeEditor {
         return false;
     }
 
+    private TextView bannerButton(int label, boolean accent) {
+        TextView button = new TextView(activity);
+        button.setText(label);
+        button.setTextSize(12);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(12), 0, dp(12), 0);
+        button.setTextColor(accent ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_TEXT);
+        button.setBackground(box(accent ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 10, false));
+        return button;
+    }
+
+    /** True when the Lua file currently owns a node diagram (cached per path). */
+    private boolean ownsDiagram(File f) {
+        if (f == null) return false;
+        String key = f.getAbsolutePath();
+        if (nodeOwnedCache.contains(key)) return true;
+        if (nodePlainCache.contains(key)) return false;
+        ProjectStorage project = nodeStorageSource == null ? null : nodeStorageSource.storage();
+        boolean owned = false;
+        if (project != null) {
+            try {
+                owned = project.readNodeMetadata(f) != null;
+            } catch (IOException | RuntimeException error) {
+                owned = false;
+            }
+        }
+        (owned ? nodeOwnedCache : nodePlainCache).add(key);
+        return owned;
+    }
+
+    /** Applies the read-only + banner policy for the active tab. Call after every tab/mode change. */
+    private void updateNodeOwnedState() {
+        boolean owned = file != null && ownsDiagram(file);
+        boolean readOnly = owned && !nodeMode;
+        if (soraInput.isEditable() == readOnly) soraInput.setEditable(!readOnly);
+        if (readOnly) {
+            viewBannerText.setText(R.string.cl_node_generated_banner);
+            nodeBanner.setVisibility(View.VISIBLE);
+        } else nodeBanner.setVisibility(View.GONE);
+    }
+
+    /** "Unlock as Lua": keep the code, drop the diagram. */
+    private void unlockDiagram() {
+        final File target = file;
+        ProjectStorage project = nodeStorageSource == null ? null : nodeStorageSource.storage();
+        if (target == null || project == null || nodeMode) return;
+        if (dirty) {
+            CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
+            return;
+        }
+        if (nodeEditor != null && nodeEditor.hasDirtyGraphs()) {
+            CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
+            return;
+        }
+        CodeLoveModal.confirm(activity,
+                activity.getString(R.string.cl_node_unlock_lua),
+                activity.getString(R.string.cl_node_unlock_confirm),
+                activity.getString(R.string.cl_node_unlock_lua), () -> {
+            try {
+                project.detachNodeMetadata(target);
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Cannot unlock diagram", error);
+                CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+                return;
+            }
+            nodeOwnedCache.remove(target.getAbsolutePath());
+            nodePlainCache.add(target.getAbsolutePath());
+            if (nodeEditor != null) {
+                try {
+                    nodeEditor.forgetCleanGraph(target, project.recoveryTarget(target));
+                } catch (IOException | RuntimeException ignored) { }
+            }
+            updateNodeOwnedState();
+            CodeLoveNotice.success(activity, R.string.cl_node_unlocked);
+        }, () -> { });
+    }
+
     /** Writes the generated Lua plus its diagram metadata, then reloads. */
     private void saveNodeDiagram(NodeGraph graph, String previousMetadata) {
         if (!nodeMode || file == null || nodeStorage == null || nodeEditor == null
@@ -2451,6 +2593,10 @@ final class CodeEditor {
         try {
             NodeGraph.Preview preview = graph.preview();
             if (preview.invalidDeltaScope) {
+                if (preview.scopeKind == NodeGraph.Kind.FUNCTION) {
+                    CodeLoveNotice.show(activity, R.string.cl_node_function_name_invalid);
+                    return;
+                }
                 CodeLoveNotice.show(activity, preview.scopeKind == NodeGraph.Kind.LOOP_INDEX
                         ? R.string.cl_node_loop_scope : preview.scopeKind != null && preview.scopeKind != NodeGraph.Kind.UPDATE
                         ? R.string.cl_node_scope_value : R.string.cl_node_delta_scope);
@@ -2467,7 +2613,10 @@ final class CodeEditor {
                     || !nodeStorage.writeText(sidecar, metadata)) {
                 throw new IOException("Diagram save failed");
             }
+            nodeOwnedCache.add(file.getAbsolutePath());
+            nodePlainCache.remove(file.getAbsolutePath());
             reloadNodeDocument();
+            updateNodeOwnedState();
             CodeLoveNotice.success(activity, R.string.cl_node_saved);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot save node diagram", error);

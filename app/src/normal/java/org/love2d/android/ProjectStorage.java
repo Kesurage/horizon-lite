@@ -764,6 +764,19 @@ final class ProjectStorage implements CodeEditor.Storage {
         return null;
     }
 
+    /**
+     * v1.11.0 "Unlock as Lua": the user keeps the current Lua text and drops its
+     * diagram, so the file becomes an ordinary, hand-editable script.
+     */
+    synchronized void detachNodeMetadata(File source) throws IOException {
+        if (!isLua(source)) return;
+        File metadata = nodeMetadata(source, false, false);
+        if (metadata == null) return;
+        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
+        if (raw == null) throw new IOException("Unreadable diagram");
+        deleteObsoleteMetadata(metadata, raw);
+    }
+
     /** A missing path must be confirmed by the provider, not inferred from a read error. */
     synchronized void removeMissingNodeMetadata(File source, EditorRecoveryStore.Target target)
             throws IOException {

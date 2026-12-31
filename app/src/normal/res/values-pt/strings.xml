@@ -602,7 +602,6 @@
     <string name="cl_new_project">Novo projeto de jogo</string>
     <string name="cl_new_project_in">Novo projeto de jogo em %1$s</string>
     <string name="cl_new_project_template">Escolha um ponto de partida</string>
-    <string name="cl_template_node_academy">Node Academy — um jogo completo que ensina o sistema de nós (6 unidades, 9 exemplos)</string>
     <string name="cl_template_blank">Jogo em branco — a mesma estrutura com um diagrama pequeno para crescer</string>
     <string name="cl_project_created">Projeto de jogo criado.</string>
     <string name="cl_project_create_failed">Não foi possível criar o projeto (a pasta existe ou o armazenamento recusou).</string>
@@ -661,4 +660,27 @@
     <string name="cl_node_call_number_with2">chamar com 2 argumentos → número</string>
     <string name="cl_node_call_text_with2">chamar com 2 argumentos → texto</string>
     <string name="cl_node_call_boolean_with2">chamar com 2 argumentos → sim/não</string>
+    <!-- v1.11.0 rework do sistema de nós -->
+    <string name="cl_node_category_functions">Funções e Lua</string>
+    <string name="cl_node_help_functions">Um nó Function transforma o diagrama em um módulo Lua: cada função vira module.name() e o arquivo termina com return, então seu Lua normal pode carregá-lo com require(\"arquivo\") e chamá-lo. Os nós Lua expression guardam uma linha de Lua de verdade (por exemplo love.timer.getTime() * 2) quando um valor é mais fácil de digitar do que conectar. Return encerra a função ou evento atual.</string>
+    <string name="cl_node_help_while">While repete o corpo enquanto a condição for verdadeira. A condição é verificada antes de cada volta; algo no corpo precisa torná-la falsa.</string>
+    <string name="cl_node_function">Função</string>
+    <string name="cl_node_function_name">Nome da função</string>
+    <string name="cl_node_while">Enquanto</string>
+    <string name="cl_node_return">Retornar</string>
+    <string name="cl_node_return_number">Retornar número</string>
+    <string name="cl_node_return_text">Retornar texto</string>
+    <string name="cl_node_return_boolean">Retornar verdadeiro/falso</string>
+    <string name="cl_node_expression_number">Expressão Lua</string>
+    <string name="cl_node_expression_text">Expressão Lua de texto</string>
+    <string name="cl_node_expression_label">Expressão Lua (uma linha)</string>
+    <string name="cl_node_function_name_invalid">Dê um nome à função: apenas letras, dígitos ou _.</string>
+    <string name="cl_node_more">Mais</string>
+    <string name="cl_node_fit">Ajustar à tela</string>
+    <string name="cl_node_generated_banner">Gerado a partir do diagrama de nós. Edite o diagrama (NODES) ou desbloqueie este arquivo como Lua normal.</string>
+    <string name="cl_node_open_in_nodes">Abrir em NODES</string>
+    <string name="cl_node_unlock_lua">Desbloquear como Lua</string>
+    <string name="cl_node_unlock_confirm">Remover o diagrama e manter o código atual como um arquivo Lua normal? O diagrama não poderá ser restaurado.</string>
+    <string name="cl_node_unlocked">Desbloqueado: agora é um arquivo Lua normal.</string>
+    <string name="cl_node_connect_hint">Arraste a partir de um ponto para conectar. Segure a tela para adicionar um nó ali.</string>
 </resources>

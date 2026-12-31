@@ -22,7 +22,10 @@ final class NodeEditorCanvas extends View {
     private final NodeEditorPresentation ui;
     NodeGraph.Node selected, pending;
     NodeGraph.Annotation selectedAnnotation;
-    static final float W = 132f, H = 60f, PORT_Y = 43f, DATA_STEP = 33f;
+    /** Node geometry in canvas units (1 unit = 1dp at 100 %). Wider nodes keep titles readable. */
+    static final float W = 168f, H = 64f, PORT_Y = 46f, DATA_STEP = 36f;
+    static final float MIN_ZOOM = 0.25f, MAX_ZOOM = 2.5f;
+    private int barInset;
 
     private boolean hasParameterRow(NodeGraph.Kind kind) {
         return kind.input || kind.hasNamedParameter();
@@ -88,7 +91,7 @@ final class NodeEditorCanvas extends View {
         };
         pinch = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector detector) {
-                float next = Math.max(0.5f, Math.min(2.5f, zoom * detector.getScaleFactor()));
+                float next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * detector.getScaleFactor()));
                 float ratio = next / zoom;
                 float x = detector.getFocusX(), y = detector.getFocusY();
                 offsetX = x - (x - offsetX) * ratio;
@@ -117,7 +120,7 @@ final class NodeEditorCanvas extends View {
     /** Zooms around the canvas centre (toolbar + / - buttons). */
     void zoomBy(float factor) {
         editor.dismissInlineEditor();
-        float next = Math.max(0.35f, Math.min(2.5f, zoom * factor));
+        float next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor));
         if (next == zoom) return;
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         float worldCx = (cx - offsetX) / scale();
@@ -127,6 +130,71 @@ final class NodeEditorCanvas extends View {
         offsetY = cy - worldCy * scale();
         editor.updateZoom();
         invalidate();
+    }
+
+    /** Height of the bottom bar in pixels: fit-to-screen keeps that strip free. */
+    void setBarInset(int px) {
+        barInset = Math.max(0, px);
+    }
+
+    private boolean fitPending;
+
+    /** Fits every node on screen; waits for a layout when the canvas has no size yet. */
+    void fitToContent() {
+        editor.dismissInlineEditor();
+        if (getWidth() <= 0 || getHeight() <= 0) {
+            fitPending = true;
+            invalidate();
+            return;
+        }
+        NodeGraph graph = editor.currentGraph();
+        if (graph == null || (graph.nodes().isEmpty() && graph.annotations().isEmpty())) {
+            zoom = 1f;
+            offsetX = ui.dp(16);
+            offsetY = ui.dp(16);
+        } else {
+            float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            for (NodeGraph.Node n : graph.nodes()) {
+                minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+                maxX = Math.max(maxX, n.x + W); maxY = Math.max(maxY, n.y + height(n));
+            }
+            for (NodeGraph.Annotation a : graph.annotations()) {
+                minX = Math.min(minX, a.x); minY = Math.min(minY, a.y);
+                maxX = Math.max(maxX, a.x + a.width); maxY = Math.max(maxY, a.y + a.height);
+            }
+            float pad = ui.dp(24);
+            float availableW = Math.max(ui.dp(100), getWidth() - pad * 2);
+            float availableH = Math.max(ui.dp(100), getHeight() - barInset - pad * 2);
+            // Never zoom in past 100 % for a tiny diagram: nodes keep their natural size.
+            zoom = Math.max(MIN_ZOOM, Math.min(1f,
+                    Math.min(availableW / Math.max(1, maxX - minX), availableH / Math.max(1, maxY - minY))));
+            float cx = (minX + maxX) / 2f, cy = (minY + maxY) / 2f;
+            offsetX = getWidth() / 2f - cx * scale();
+            offsetY = (getHeight() - barInset) / 2f - cy * scale();
+        }
+        fitPending = false;
+        editor.updateZoom();
+        invalidate();
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (fitPending) fitToContent();
+    }
+
+    /** Node captions depend on resources and connections; rebuild them only when the graph changes. */
+    private final java.util.IdentityHashMap<NodeGraph.Node, String> titleCache = new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<NodeGraph.Node, String[]> labelCache = new java.util.IdentityHashMap<>();
+
+    void labelsChanged() {
+        titleCache.clear();
+        labelCache.clear();
+    }
+
+    private String title(NodeGraph.Node n) {
+        String t = titleCache.get(n);
+        if (t == null) { t = ui.nodeTitle(n.kind); titleCache.put(n, t); }
+        return t;
     }
 
     void reset() {
@@ -148,29 +216,43 @@ final class NodeEditorCanvas extends View {
         float sy = (offsetY % step + step) % step;
         paint.setColor(Workspace.COLOR_BORDER);
         paint.setStyle(Paint.Style.FILL);
-        for (float y = sy; y < getHeight(); y += step)
+        float dot = Math.max(1f, ui.dp(1) * 0.8f);
+        // Dots only while they are still dots (sub-pixel at low zoom): one cheap pass, no objects.
+        for (float y = sy; y < getHeight() - barInset; y += step)
             for (float x = sx; x < getWidth(); x += step)
-                c.drawCircle(x, y, Math.max(1f, ui.dp(1) * 0.8f), paint);
+                c.drawCircle(x, y, dot, paint);
         if (editor.currentGraph() == null) return;
+        // Visible world rectangle: nodes outside it are not drawn at all.
+        float sc = scale();
+        float left = -offsetX / sc - W, top = -offsetY / sc - 200f;
+        float right = (getWidth() - offsetX) / sc + W, bottom = (getHeight() - barInset - offsetY) / sc + 200f;
         c.save();
         c.translate(offsetX, offsetY);
-        c.scale(scale(), scale());
+        c.scale(sc, sc);
+        c.clipRect(left, top, right, bottom);
         for (NodeGraph.Annotation annotation : editor.currentGraph().annotations())
-            drawAnnotation(c, annotation);
-        for (NodeGraph.Node n : editor.currentGraph().nodes())
+            if (annotation.x + annotation.width >= left && annotation.x <= right
+                    && annotation.y + annotation.height >= top && annotation.y <= bottom)
+                drawAnnotation(c, annotation);
+        for (NodeGraph.Node n : editor.currentGraph().nodes()) {
+            if (n.x + W < left || n.x > right || n.y + height(n) < top || n.y > bottom) continue;
             for (int port = 0; port < n.kind.executionOutputCount(); port++) {
                 NodeGraph.Node target = n.executionTarget(port);
                 if (target != null) edge(c, n.x + W, n.y + outputY(n.kind, port),
                         target.x, target.y + PORT_Y, Workspace.COLOR_MUTED);
             }
-        for (NodeGraph.Node n : editor.currentGraph().nodes()) for (int i = 0; i < n.kind.inputCount(); i++) {
-            NodeGraph.Node source = n.dataSource(i);
-            if (source != null) edge(c, source.x + W, source.y + outputY(source.kind, source.kind.dataOutputPort()), n.x, n.y + dataY(n, i), ui.dataColor());
+            for (int i = 0; i < n.kind.inputCount(); i++) {
+                NodeGraph.Node source = n.dataSource(i);
+                if (source != null) edge(c, source.x + W, source.y + outputY(source.kind, source.kind.dataOutputPort()), n.x, n.y + dataY(n, i), ui.dataColor());
+            }
         }
         if (pending != null && connecting)
             edge(c, pending.x + W, pending.y + outputY(pending.kind, pendingOutput), worldX(lastX), worldY(lastY),
                     pending.kind.isDataOutput(pendingOutput) ? ui.dataColor() : Workspace.COLOR_FOLDER);
-        for (NodeGraph.Node n : editor.currentGraph().nodes()) drawNode(c, n);
+        for (NodeGraph.Node n : editor.currentGraph().nodes()) {
+            if (n.x + W < left || n.x > right || n.y + height(n) < top || n.y > bottom) continue;
+            drawNode(c, n);
+        }
         c.restore();
     }
 
@@ -208,6 +290,16 @@ final class NodeEditorCanvas extends View {
         return null;
     }
 
+    private final android.graphics.Rect textBounds = new android.graphics.Rect();
+
+    /** Clips a caption to the node width with a real ellipsis, measured once per title. */
+    private String ellipsis(String text) {
+        float available = W - 24f;
+        if (paint.measureText(text) <= available) return text;
+        int end = paint.breakText(text, true, available - paint.measureText("…"), null);
+        return end > 0 ? text.substring(0, end) + "…" : "…";
+    }
+
     private void edge(Canvas c, float x1, float y1, float x2, float y2, int color) {
         float bend = Math.max(32, Math.abs(x2 - x1) * 0.45f);
         line.reset();
@@ -228,30 +320,33 @@ final class NodeEditorCanvas extends View {
         paint.setColor(Workspace.COLOR_PANEL);
         rect.set(x, y, x + W, y + height);
         c.drawRoundRect(rect, 9, 9, paint);
-        // Tint only the header, keeping category labels readable on both themes.
-        c.save();
-        line.reset();
-        line.addRoundRect(rect, 9, 9, Path.Direction.CW);
-        c.clipPath(line);
-        paint.setColor(Workspace.COLOR_FIELD);
-        c.drawRect(x, y, x + W, y + 26, paint);
-        paint.setColor((accent & 0x00FFFFFF) | (Workspace.isLightTheme() ? 0x17000000 : 0x26000000));
-        c.drawRect(x, y, x + W, y + 26, paint);
+        // Tint only the header (rounded top, square bottom) without clipPath,
+        // which is very slow on phone GPUs. Same look, two rectangles.
+        int header = (accent & 0x00FFFFFF) | (Workspace.isLightTheme() ? 0x22000000 : 0x33000000);
+        rect.set(x, y, x + W, y + 28);
+        paint.setColor(header);
+        c.drawRoundRect(rect, 9, 9, paint);
+        paint.setColor(header);
+        c.drawRect(x, y + 14, x + W, y + 28, paint);
         paint.setColor(accent);
-        c.drawRect(x, y, x + 3, y + 26, paint);
-        c.restore();
+        c.drawRect(x, y + 14, x + 4, y + 28, paint);
+        rect.set(x + 1, y + 1, x + 13, y + 27);
+        paint.setColor(accent);
+        c.drawRoundRect(rect, 6, 6, paint);
+        c.drawRect(x + 6, y + 14, x + 13, y + 27, paint);
+        paint.setColor(header);
+        c.drawRect(x + 8, y + 14, x + W, y + 28, paint);
         paint.setColor(n == selected ? Workspace.COLOR_FOLDER : Workspace.COLOR_BORDER);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(n == selected ? 1.6f : 1f);
         c.drawRoundRect(rect, 9, 9, paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setTypeface(Typeface.DEFAULT_BOLD);
-        paint.setTextSize(12);
+        paint.setTextSize(12.5f);
         paint.setColor(accent);
         c.save();
-        c.clipRect(x + 10, y, x + W - 5, y + 26);
-        String title = ui.nodeTitle(n.kind);
-        c.drawText(title, x + 11, y + 17, paint);
+        c.clipRect(x + 16, y, x + W - 6, y + 28);
+        c.drawText(ellipsis(title(n)), x + 17, y + 18, paint);
         c.restore();
         paint.setTypeface(Typeface.DEFAULT);
         paint.setColor(Workspace.COLOR_MUTED);
@@ -286,7 +381,16 @@ final class NodeEditorCanvas extends View {
             String value = source == null ? n.inputText(i)
                     : source.kind == NodeGraph.Kind.UPDATE ? "dt"
                         : source.kind.hasNamedParameter() ? source.text() : ui.nodeTitle(source.kind);
-            String label = ui.inputLabel(n, i) + ": " + value;
+            String[] labels = labelCache.get(n);
+            if (labels == null || labels.length != n.kind.inputCount()) {
+                labels = new String[n.kind.inputCount()];
+                labelCache.put(n, labels);
+            }
+            String label = labels[i];
+            if (label == null || source != null) {
+                label = ui.inputLabel(n, i) + ": " + value;
+                if (source == null) labels[i] = label;
+            }
             float rowY = dataY(n, i);
             // Drawing a port changes the paint to stroke; labels must always be filled.
             paint.setStyle(Paint.Style.FILL);
@@ -352,15 +456,15 @@ final class NodeEditorCanvas extends View {
     private void port(Canvas c, float x, float y, boolean linked, boolean active, int color) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Workspace.COLOR_OUTER);
-        c.drawCircle(x, y, 4.6f, paint);
+        c.drawCircle(x, y, 6f, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.3f);
         paint.setColor(active ? Workspace.COLOR_FOLDER : color);
-        c.drawCircle(x, y, 4.6f, paint);
+        c.drawCircle(x, y, 6f, paint);
         if (linked || active) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
-            c.drawCircle(x, y, 2.1f, paint);
+            c.drawCircle(x, y, 2.8f, paint);
         }
     }
 
@@ -396,15 +500,15 @@ final class NodeEditorCanvas extends View {
     private InputHit hitInput(float x, float y) {
         if (editor.currentGraph() == null || pending == null) return null;
         List<NodeGraph.Node> nodes = editor.currentGraph().nodes();
-        float radius = Math.max(10, ui.dp(16) / scale());
+        float radius = Math.max(14, ui.dp(26) / scale());
         for (int i = nodes.size() - 1; i >= 0; i--) {
             NodeGraph.Node n = nodes.get(i);
             if (pending.kind.isDataOutput(pendingOutput)) {
                 for (int port = 0; port < n.kind.inputCount(); port++)
-                    if (Math.abs(y - n.y - dataY(n, port)) <= Math.min(15, radius)
+                    if (Math.abs(y - n.y - dataY(n, port)) <= Math.min(18, radius)
                             && Math.hypot(x - n.x, y - n.y - dataY(n, port)) <= radius)
                         return new InputHit(n, port);
-            } else if (n.kind.input && Math.abs(y - n.y - PORT_Y) <= Math.min(15, radius)
+            } else if (n.kind.input && Math.abs(y - n.y - PORT_Y) <= Math.min(18, radius)
                     && Math.hypot(x - n.x, y - n.y - PORT_Y) <= radius) return new InputHit(n, -1);
         }
         return null;
@@ -412,13 +516,13 @@ final class NodeEditorCanvas extends View {
 
     private InputHit hitOutput(float x, float y) {
         List<NodeGraph.Node> nodes = editor.currentGraph().nodes();
-        float radius = Math.max(10, ui.dp(16) / scale());
+        float radius = Math.max(14, ui.dp(26) / scale());
         for (int i = nodes.size() - 1; i >= 0; i--) {
             NodeGraph.Node n = nodes.get(i);
             int count = n.kind.outputCount();
             for (int port = 0; port < count; port++) {
                 float dy = y - n.y - outputY(n.kind, port);
-                if (Math.abs(dy) <= Math.min(15, radius)
+                if (Math.abs(dy) <= Math.min(18, radius)
                         && Math.hypot(x - n.x - W, dy) <= radius) return new InputHit(n, port);
             }
         }

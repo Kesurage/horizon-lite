@@ -78,6 +78,8 @@ final class NodeEditorPresentation {
             return Workspace.isLightTheme() ? 0xFF527229 : 0xFFC1DA88;
         if (category == NodeGraph.Category.AUDIO)
             return Workspace.isLightTheme() ? 0xFF266D75 : 0xFF83CDD2;
+        if (category == NodeGraph.Category.FUNCTIONS)
+            return Workspace.isLightTheme() ? 0xFF8A4A1F : 0xFFF0A060;
         return category == NodeGraph.Category.VALUES ? dataColor()
                 : categoryColor(category != NodeGraph.Category.EVENTS);
     }
@@ -226,6 +228,14 @@ final class NodeEditorPresentation {
             case PRINTF: return activity.getString(R.string.cl_node_printf);
             case SET_NEW_FONT: return activity.getString(R.string.cl_node_set_new_font);
             case SET_LINE_WIDTH: return activity.getString(R.string.cl_node_set_line_width);
+            case FUNCTION: return activity.getString(R.string.cl_node_function);
+            case WHILE: return activity.getString(R.string.cl_node_while);
+            case RETURN: return activity.getString(R.string.cl_node_return);
+            case RETURN_NUMBER: return activity.getString(R.string.cl_node_return_number);
+            case RETURN_TEXT: return activity.getString(R.string.cl_node_return_text);
+            case RETURN_BOOLEAN: return activity.getString(R.string.cl_node_return_boolean);
+            case EXPRESSION_NUMBER: return activity.getString(R.string.cl_node_expression_number);
+            case EXPRESSION_TEXT: return activity.getString(R.string.cl_node_expression_text);
             default: return kind.title;
         }
     }
@@ -257,6 +267,7 @@ final class NodeEditorPresentation {
             case ANIMATIONS: return R.string.cl_node_category_animations;
             case TEXT: return R.string.cl_node_category_text;
             case INPUT: return R.string.cl_node_category_input;
+            case FUNCTIONS: return R.string.cl_node_category_functions;
             default: throw new IllegalArgumentException("Unknown node category");
         }
     }
@@ -316,8 +327,9 @@ final class NodeEditorPresentation {
         if (!kind.isFlow()) return activity.getString(R.string.cl_node_disconnect_action);
         if (port == 0) return activity.getString(R.string.cl_node_flow_after);
         if (port == 2) return activity.getString(R.string.cl_node_flow_false);
-        return activity.getString(kind == NodeGraph.Kind.FOR
-                ? R.string.cl_node_flow_body : R.string.cl_node_flow_true);
+        if (kind == NodeGraph.Kind.FOR || kind == NodeGraph.Kind.WHILE)
+            return activity.getString(R.string.cl_node_flow_body);
+        return activity.getString(R.string.cl_node_flow_true);
     }
 
     String connectionNodeLabel(NodeGraph current, NodeGraph.Node node) {
@@ -336,6 +348,8 @@ final class NodeEditorPresentation {
 
     int parameterNameLabel(NodeGraph.Kind kind) {
         if (kind == NodeGraph.Kind.REQUIRE_MODULE) return R.string.cl_node_module_name;
+        if (kind == NodeGraph.Kind.FUNCTION) return R.string.cl_node_function_name;
+        if (kind.isExpression()) return R.string.cl_node_expression_label;
         if (kind.isNamedPhysics()) return R.string.cl_node_physics_name;
         if (kind.isAnimation()) return R.string.cl_node_animation_name;
         if (kind.isTable()) return R.string.cl_node_table_name;

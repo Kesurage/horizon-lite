@@ -16,10 +16,12 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.List;
 
 /** Experimental visual editor; the selected project's SAF files own its diagrams. */
@@ -33,13 +35,16 @@ final class NodeEditorView extends FrameLayout {
     interface SaveGraph { void save(NodeGraph graph, String previousMetadata); }
     private final Runnable dirtyChanged;
     private final SaveGraph saveAction;
-    private final FrameLayout add, delete, unlink, parameters, duplicate, help, organize, preview, save;
-    private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, duplicateIcon, helpIcon, organizeIcon, previewIcon, saveIcon;
+    private final LinearLayout add, delete, unlink, parameters, more;
+    private final FrameLayout duplicate, help, organize, preview, save;
+    private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, duplicateIcon, helpIcon, organizeIcon, previewIcon, saveIcon, moreIcon;
     private final TextView saveStatus;
     private boolean lastDirty;
     private Dialog catalogDialog;
-    private final LinearLayout toolbar;
-    private final ScrollView toolbarScroll;
+    static final int BAR_HEIGHT_DP = 54;
+    private final LinearLayout bar, barLeft, barRight;
+    private final HorizontalScrollView barScroll;
+    private final java.util.ArrayList<View> barButtons = new java.util.ArrayList<>();
     private final NodeEditorCanvas grid;
     private boolean landscapeAvailable = true;
     private final LinearLayout emptyState;
@@ -61,7 +66,7 @@ final class NodeEditorView extends FrameLayout {
         addView(grid, canvasParams);
         hint = new TextView(activity);
         hint.setGravity(Gravity.CENTER);
-        hint.setPadding(ui.dp(64), ui.dp(12), ui.dp(12), ui.dp(52));
+        hint.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(BAR_HEIGHT_DP + 12));
         addView(hint, new LayoutParams(-1, -1));
 
         // ---- empty-canvas call to action (v1.8.0) -------------------------
@@ -71,6 +76,7 @@ final class NodeEditorView extends FrameLayout {
         emptyState = new LinearLayout(activity);
         emptyState.setOrientation(LinearLayout.VERTICAL);
         emptyState.setGravity(Gravity.CENTER);
+        emptyState.setPadding(0, 0, 0, ui.dp(BAR_HEIGHT_DP));
         addView(emptyState, new LayoutParams(-1, -1));
         WorkspaceIconView emptyIcon = new WorkspaceIconView(activity,
                 WorkspaceIconView.NODE, Workspace.COLOR_FOLDER);
@@ -122,51 +128,67 @@ final class NodeEditorView extends FrameLayout {
         emptyState.addView(emptyGuide, guideParams);
         emptyState.setVisibility(GONE);
 
-        toolbar = new LinearLayout(activity);
-        toolbar.setOrientation(LinearLayout.VERTICAL);
-        toolbar.setGravity(Gravity.CENTER_HORIZONTAL);
+        // ---- v1.11.0 bottom bar (LuaNodeEditor-style): one horizontal bar in
+        // portrait AND landscape. The old left column was 400dp tall and its
+        // lower buttons were unreachable in landscape; the canvas was also
+        // pushed 52dp right for no reason. Everything now sits at the bottom.
+        bar = new LinearLayout(activity);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        barLeft = new LinearLayout(activity);
+        barLeft.setOrientation(LinearLayout.HORIZONTAL);
+        barLeft.setGravity(Gravity.CENTER_VERTICAL);
+        barScroll = new HorizontalScrollView(activity);
+        barScroll.setHorizontalScrollBarEnabled(false);
+        barScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        barScroll.addView(barLeft, new FrameLayout.LayoutParams(-2, -1));
+        bar.addView(barScroll, new LinearLayout.LayoutParams(0, -1, 1f));
+        barRight = new LinearLayout(activity);
+        barRight.setOrientation(LinearLayout.HORIZONTAL);
+        barRight.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(barRight, new LinearLayout.LayoutParams(-2, -1));
+
         addIcon = new WorkspaceIconView(activity, WorkspaceIconView.PLUS, Workspace.COLOR_FOLDER);
         deleteIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_DELETE, Workspace.COLOR_TEXT);
         unlinkIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_UNLINK, Workspace.COLOR_TEXT);
-        add = ui.iconControl(addIcon);
-        // A bare "+" glyph is easy to miss; name the most important control.
-        TextView addLabel = ui.catalogText(activity.getString(R.string.cl_node_add), 9, Workspace.COLOR_FOLDER);
-        addLabel.setGravity(Gravity.CENTER);
-        addLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        FrameLayout.LayoutParams addLabelParams = new FrameLayout.LayoutParams(-2, -2,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        addLabelParams.bottomMargin = ui.dp(2);
-        add.addView(addLabel, addLabelParams);
-        FrameLayout.LayoutParams addIconParams = new FrameLayout.LayoutParams(ui.dp(20), ui.dp(20),
-                Gravity.CENTER_HORIZONTAL);
-        addIconParams.topMargin = ui.dp(5);
-        addIcon.setLayoutParams(addIconParams);
-        delete = ui.iconControl(deleteIcon);
-        unlink = ui.iconControl(unlinkIcon);
         parametersIcon = new WorkspaceIconView(activity, WorkspaceIconView.SETTINGS, Workspace.COLOR_TEXT);
         previewIcon = new WorkspaceIconView(activity, WorkspaceIconView.CODE, Workspace.COLOR_TEXT);
-        parameters = ui.iconControl(parametersIcon);
         duplicateIcon = new WorkspaceIconView(activity, WorkspaceIconView.COPY, Workspace.COLOR_TEXT);
         helpIcon = new WorkspaceIconView(activity, WorkspaceIconView.INFO, Workspace.COLOR_TEXT);
+        organizeIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE, Workspace.COLOR_TEXT);
+        saveIcon = new WorkspaceIconView(activity, WorkspaceIconView.SAVE, Workspace.COLOR_TEXT);
+        moreIcon = new WorkspaceIconView(activity, WorkspaceIconView.MORE, Workspace.COLOR_TEXT);
+        add = barButton(addIcon, R.string.cl_node_add, true);
+        delete = barButton(deleteIcon, R.string.cl_node_delete, false);
+        unlink = barButton(unlinkIcon, R.string.cl_node_disconnect, false);
+        parameters = barButton(parametersIcon, R.string.cl_node_parameters, false);
+        more = barButton(moreIcon, R.string.cl_node_more, false);
+        // Secondary actions stay reachable through one "More" menu.
         duplicate = ui.iconControl(duplicateIcon);
         help = ui.iconControl(helpIcon);
-        organizeIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE, Workspace.COLOR_TEXT);
         organize = ui.iconControl(organizeIcon);
         preview = ui.iconControl(previewIcon);
-        saveIcon = new WorkspaceIconView(activity, WorkspaceIconView.SAVE, Workspace.COLOR_TEXT);
         save = ui.iconControl(saveIcon);
-        for (FrameLayout control : new FrameLayout[]{add, delete, unlink, parameters, duplicate, help, organize, preview, save}) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ui.dp(42), ui.dp(40));
-            p.bottomMargin = ui.dp(4);
-            toolbar.addView(control, p);
-        }
-        LayoutParams tools = new LayoutParams(ui.dp(48), -1, Gravity.TOP | Gravity.LEFT);
-        tools.setMargins(ui.dp(3), ui.dp(5), 0, ui.dp(5));
-        toolbarScroll = new ScrollView(activity);
-        toolbarScroll.setVerticalScrollBarEnabled(false);
-        toolbarScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        toolbarScroll.addView(toolbar, new FrameLayout.LayoutParams(-1, -2));
-        addView(toolbarScroll, tools);
+        for (View control : new View[]{add, delete, unlink, parameters, more}) barLeft.addView(control);
+        zoomOut = ui.control();
+        zoomOut.setText("\u2212");
+        zoomOut.setTextSize(18);
+        zoomOut.setOnClickListener(v -> grid.zoomBy(0.8f));
+        barRight.addView(zoomOut, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
+        zoomReset = ui.control();
+        zoomReset.setTextSize(12);
+        zoomReset.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        zoomReset.setOnClickListener(v -> grid.fitToContent());
+        barRight.addView(zoomReset, new LinearLayout.LayoutParams(ui.dp(52), ui.dp(40)));
+        zoomIn = ui.control();
+        zoomIn.setText("+");
+        zoomIn.setTextSize(18);
+        zoomIn.setOnClickListener(v -> grid.zoomBy(1.25f));
+        barRight.addView(zoomIn, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
+        LayoutParams barParams = new LayoutParams(-1, BAR_HEIGHT_DP == 0 ? -2 : ui.dp(BAR_HEIGHT_DP), Gravity.BOTTOM);
+        addView(bar, barParams);
+
         add.setOnClickListener(v -> catalog.showCatalog());
         delete.setOnClickListener(v -> {
             if (session.graph() != null && grid.selectedAnnotation != null) {
@@ -184,6 +206,7 @@ final class NodeEditorView extends FrameLayout {
         unlink.setOnClickListener(v -> showDisconnectOptions());
 
         parameters.setOnClickListener(v -> showParameters());
+        more.setOnClickListener(v -> showMoreMenu());
         duplicate.setOnClickListener(v -> duplicateSelected());
         organize.setOnClickListener(v -> showOrganization());
         help.setOnClickListener(v -> {
@@ -197,32 +220,71 @@ final class NodeEditorView extends FrameLayout {
         saveStatus.setTextSize(11);
         saveStatus.setPadding(ui.dp(8), ui.dp(5), ui.dp(8), ui.dp(5));
         LayoutParams status = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-        status.setMargins(ui.dp(57), 0, 0, ui.dp(5));
+        status.setMargins(ui.dp(6), 0, 0, ui.dp(BAR_HEIGHT_DP) + ui.dp(4));
         addView(saveStatus, status);
+        // The canvas leaves the bar's strip free so nothing hides under it.
+        grid.setBarInset(ui.dp(BAR_HEIGHT_DP));
 
-        zoomReset = ui.control();
-        zoomReset.setOnClickListener(v -> grid.reset());
-        LayoutParams zoom = new LayoutParams(ui.dp(58), ui.dp(36), Gravity.BOTTOM | Gravity.END);
-        zoom.setMargins(0, 0, ui.dp(5), ui.dp(5));
-        addView(zoomReset, zoom);
-
-        // zoom in / out, stacked above the reset control
-        zoomIn = ui.control();
-        zoomIn.setText("+");
-        zoomIn.setOnClickListener(v -> grid.zoomBy(1.25f));
-        LayoutParams inLp = new LayoutParams(ui.dp(58), ui.dp(36), Gravity.BOTTOM | Gravity.END);
-        inLp.setMargins(0, 0, ui.dp(5), ui.dp(46));
-        addView(zoomIn, inLp);
-
-        zoomOut = ui.control();
-        zoomOut.setText("\u2212");
-        zoomOut.setOnClickListener(v -> grid.zoomBy(0.8f));
-        LayoutParams outLp = new LayoutParams(ui.dp(58), ui.dp(36), Gravity.BOTTOM | Gravity.END);
-        outLp.setMargins(0, 0, ui.dp(5), ui.dp(87));
-        addView(zoomOut, outLp);
         applyLanguage();
         applyAppearance();
         updateZoom();
+    }
+
+    /** An icon with a small caption underneath: labelled like a desktop node IDE, 46dp wide. */
+    private LinearLayout barButton(WorkspaceIconView icon, int labelRes, boolean accent) {
+        LinearLayout button = new LinearLayout(activity);
+        button.setOrientation(LinearLayout.VERTICAL);
+        button.setGravity(Gravity.CENTER);
+        button.setFocusable(true);
+        FrameLayout iconFrame = new FrameLayout(activity);
+        iconFrame.addView(icon, new FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER));
+        button.addView(iconFrame, new LinearLayout.LayoutParams(-2, ui.dp(24)));
+        TextView caption = ui.catalogText(activity.getString(labelRes), 9,
+                accent ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+        caption.setGravity(Gravity.CENTER);
+        caption.setSingleLine(true);
+        caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.addView(caption, new LinearLayout.LayoutParams(ui.dp(46), -2));
+        button.setTag(caption);
+        barButtons.add(button);
+        return button;
+    }
+
+    /** Secondary actions in one compact sheet; same rows in portrait and landscape. */
+    private void showMoreMenu() {
+        if (!canOpenNodeDialog()) return;
+        final NodeGraph current = session.graph();
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = ui.dialogPanel();
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
+                activity.getString(R.string.cl_node_more), android.R.string.cancel, -1, 0, false);
+        heading.close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(heading);
+        int[] labels = { R.string.cl_node_duplicate, R.string.cl_node_context_help,
+                R.string.cl_node_organize, R.string.cl_node_preview, R.string.cl_node_save };
+        boolean[] enabled = { duplicate.isEnabled(), help.isEnabled(), organize.isEnabled(),
+                preview.isEnabled(), save.isEnabled() };
+        Runnable[] actions = { this::duplicateSelected, () -> {
+            if (grid.selected != null) catalog.showNodeHelp(grid.selected);
+            else showHelp();
+        }, this::showOrganization, this::showPreview, this::saveGraph };
+        for (int i = 0; i < labels.length; i++) {
+            final Runnable action = actions[i];
+            TextView row = ui.catalogText(activity.getString(labels[i]), 14, Workspace.COLOR_TEXT);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(ui.dp(14), 0, ui.dp(14), 0);
+            row.setBackground(ui.surface(Workspace.COLOR_FIELD, 9));
+            row.setEnabled(enabled[i]);
+            row.setAlpha(enabled[i] ? 1f : 0.45f);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (session.graph() == current) action.run();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, ui.dp(44));
+            p.topMargin = ui.dp(6);
+            panel.addView(row, p);
+        }
+        openNodeDialog(dialog, panel, 300, WindowManager.LayoutParams.WRAP_CONTENT, null);
     }
 
     private void saveGraph() {
@@ -346,12 +408,18 @@ final class NodeEditorView extends FrameLayout {
         ui.labelControl(delete, R.string.cl_node_delete);
         ui.labelControl(unlink, R.string.cl_node_disconnect);
         ui.labelControl(parameters, R.string.cl_node_parameters);
+        ui.labelControl(more, R.string.cl_node_more);
         ui.labelControl(duplicate, R.string.cl_node_duplicate);
         ui.labelControl(help, R.string.cl_node_context_help);
         ui.labelControl(organize, R.string.cl_node_organize);
         ui.labelControl(preview, R.string.cl_node_preview);
         ui.labelControl(save, R.string.cl_node_save);
-        zoomReset.setContentDescription(activity.getString(R.string.cl_node_reset_zoom));
+        ((TextView) add.getTag()).setText(R.string.cl_node_add);
+        ((TextView) delete.getTag()).setText(R.string.cl_node_delete);
+        ((TextView) unlink.getTag()).setText(R.string.cl_node_disconnect);
+        ((TextView) parameters.getTag()).setText(R.string.cl_node_parameters);
+        ((TextView) more.getTag()).setText(R.string.cl_node_more);
+        zoomReset.setContentDescription(activity.getString(R.string.cl_node_fit));
         zoomIn.setContentDescription(activity.getString(R.string.cl_node_zoom_in));
         zoomOut.setContentDescription(activity.getString(R.string.cl_node_zoom_out));
         grid.setContentDescription(activity.getString(R.string.cl_node_canvas));
@@ -363,10 +431,7 @@ final class NodeEditorView extends FrameLayout {
         boolean empty = active && session.graph().nodes().isEmpty()
                 && session.graph().annotations().isEmpty();
         grid.setVisibility(active ? VISIBLE : GONE);
-        toolbarScroll.setVisibility(active ? VISIBLE : GONE);
-        zoomReset.setVisibility(active ? VISIBLE : GONE);
-        zoomIn.setVisibility(active ? VISIBLE : GONE);
-        zoomOut.setVisibility(active ? VISIBLE : GONE);
+        bar.setVisibility(active ? VISIBLE : GONE);
         emptyState.setVisibility(empty ? VISIBLE : GONE);
         // The centered ADD NODE overlay replaces the old one-line hint when the
         // diagram is loaded but empty, so the canvas never looks dead.
@@ -379,10 +444,13 @@ final class NodeEditorView extends FrameLayout {
         delete.setEnabled(active && (grid.selected != null || grid.selectedAnnotation != null));
         unlink.setEnabled(active && grid.selected != null && session.graph().hasConnections(grid.selected));
         delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
+        restyleBarButton(delete);
         unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
+        restyleBarButton(unlink);
         parameters.setEnabled(active && ((grid.selectedAnnotation != null) || (grid.selected != null
                 && (grid.selected.kind.parameterType != null || grid.selected.kind.inputCount() > 0))));
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
+        restyleBarButton(parameters);
         duplicate.setEnabled(active && grid.selected != null && !grid.selected.kind.isEvent()
                 && session.graph().nodes().size() < NodeGraph.MAX_NODES);
         help.setEnabled(active && grid.selected != null);
@@ -391,7 +459,16 @@ final class NodeEditorView extends FrameLayout {
         help.setAlpha(help.isEnabled() ? 1f : 0.45f);
         preview.setEnabled(active);
         updateSaveState();
+        grid.labelsChanged();
         grid.invalidate();
+    }
+
+    private void restyleBarButton(View button) {
+        View caption = (View) button.getTag();
+        if (caption == null) return;
+        boolean accent = button == add;
+        ((TextView) caption).setTextColor(accent ? Workspace.COLOR_FOLDER
+                : button.isEnabled() ? Workspace.COLOR_TEXT : Workspace.COLOR_MUTED);
     }
 
     void openNodeDialog(Dialog dialog, View panel, int widthDp, int heightDp,
@@ -525,7 +602,9 @@ final class NodeEditorView extends FrameLayout {
         if (!canOpenNodeDialog()) return;
         NodeGraph.Preview result = session.graph().preview();
         if (result.invalidDeltaScope) {
-            CodeLoveNotice.show(activity, result.scopeKind == NodeGraph.Kind.LOOP_INDEX
+            if (result.scopeKind == NodeGraph.Kind.FUNCTION)
+                CodeLoveNotice.show(activity, R.string.cl_node_function_name_invalid);
+            else CodeLoveNotice.show(activity, result.scopeKind == NodeGraph.Kind.LOOP_INDEX
                     ? R.string.cl_node_loop_scope : result.scopeKind != null && result.scopeKind != NodeGraph.Kind.UPDATE
                     ? R.string.cl_node_scope_value : R.string.cl_node_delta_scope);
             return;
@@ -949,9 +1028,18 @@ final class NodeEditorView extends FrameLayout {
         organizeIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         previewIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         saveStatus.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
+        moreIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        bar.setBackground(ui.surface(Workspace.COLOR_PANEL, 0));
         updateSaveState();
-        for (View control : new View[]{add, delete, unlink, parameters, duplicate, help, organize, preview, save, zoomReset, zoomIn, zoomOut})
+        for (View control : new View[]{zoomReset, zoomIn, zoomOut})
             control.setBackground(ui.surface(Workspace.COLOR_FIELD, 9));
+        for (View button : barButtons) {
+            TextView caption = (TextView) button.getTag();
+            boolean accent = button == add;
+            caption.setTextColor(accent ? Workspace.COLOR_FOLDER
+                    : button.isEnabled() ? Workspace.COLOR_TEXT : Workspace.COLOR_MUTED);
+            button.setBackground(ui.surface(Workspace.COLOR_FIELD, 9));
+        }
         zoomReset.setTextColor(Workspace.COLOR_TEXT);
         grid.setBackground(ui.surface(Workspace.COLOR_OUTER, 8));
         grid.setClipToOutline(true);
@@ -1006,7 +1094,9 @@ final class NodeEditorView extends FrameLayout {
         closeTransientEditors();
         grid.selected = grid.pending = null;
         grid.selectedAnnotation = null;
-        grid.reset();
+        grid.labelsChanged();
+        // Open on the whole diagram, not on its top-left corner.
+        grid.fitToContent();
     }
 
     void showCatalog(NodeGraph.Node source, int output, float x, float y) {

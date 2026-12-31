@@ -227,8 +227,13 @@ final class NodeEditorCatalog {
             android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
             int availableHeight = Math.min(metrics.heightPixels, editor.getRootView().getHeight());
             if (availableHeight <= 0) availableHeight = metrics.heightPixels;
-            window.setLayout(Math.min(ui.dp(380), Math.max(ui.dp(160), metrics.widthPixels - ui.dp(24))),
-                    Math.min(ui.dp(380), Math.max(ui.dp(120), availableHeight - ui.dp(24))));
+            // v1.11.0: the library adapts to the orientation — a tall panel in
+            // portrait, a wide side panel that uses the full height in landscape.
+            boolean landscape = metrics.widthPixels > metrics.heightPixels;
+            int maxWidth = Math.max(ui.dp(160), metrics.widthPixels - ui.dp(24));
+            int maxHeight = Math.max(ui.dp(120), availableHeight - ui.dp(24));
+            window.setLayout(Math.min(ui.dp(landscape ? 620 : 380), maxWidth),
+                    landscape ? maxHeight : Math.min(ui.dp(440), maxHeight));
         }
     }
 
@@ -243,7 +248,8 @@ final class NodeEditorCatalog {
             case MATH: detail = R.string.cl_node_help_math; break;
             case COMPARISON: detail = R.string.cl_node_help_comparison; break;
             case LOGIC: detail = R.string.cl_node_help_logic; break;
-            case FLOW: detail = kind == NodeGraph.Kind.FOR ? R.string.cl_node_help_for : R.string.cl_node_help_condition; break;
+            case FLOW: detail = kind == NodeGraph.Kind.FOR ? R.string.cl_node_help_for
+                    : kind == NodeGraph.Kind.WHILE ? R.string.cl_node_help_while : R.string.cl_node_help_condition; break;
             case EXTERNAL: detail = R.string.cl_node_context_external; break;
             case GRAPHICS: detail = R.string.cl_node_help_graphics; break;
             case IMAGES: detail = R.string.cl_node_help_images; break;
@@ -253,6 +259,7 @@ final class NodeEditorCatalog {
             case ANIMATIONS: detail = R.string.cl_node_help_animations; break;
             case TEXT: detail = R.string.cl_node_help_text; break;
             case INPUT: detail = R.string.cl_node_help_input; break;
+            case FUNCTIONS: detail = R.string.cl_node_help_functions; break;
             default: detail = R.string.cl_node_help_debug;
         }
         StringBuilder message = new StringBuilder(activity.getString(detail));

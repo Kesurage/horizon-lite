@@ -38,6 +38,7 @@ final class WorkspaceIconView extends View {
     static final int REDO = 31;
     static final int NODE_LINK = 32;
     static final int COPY = 33;
+    static final int MORE = 34;     static final int FIT = 35;
     static final int PALETTE = 19;
     static final int LANGUAGE = 20;
     static final int ANDROID = 21;
@@ -355,6 +356,17 @@ final class WorkspaceIconView extends View {
                 path.moveTo(21f, 10f);
                 path.lineTo(10f, 10f);
                 path.cubicTo(1f, 10f, 1f, 20f, 9f, 20f);
+                break;
+            case MORE:
+                path.addCircle(4f, 12f, 2f, Path.Direction.CW);
+                path.addCircle(12f, 12f, 2f, Path.Direction.CW);
+                path.addCircle(20f, 12f, 2f, Path.Direction.CW);
+                break;
+            case FIT:
+                path.moveTo(4f, 9f); path.lineTo(4f, 4f); path.lineTo(9f, 4f);
+                path.moveTo(15f, 4f); path.lineTo(20f, 4f); path.lineTo(20f, 9f);
+                path.moveTo(20f, 15f); path.lineTo(20f, 20f); path.lineTo(15f, 20f);
+                path.moveTo(9f, 20f); path.lineTo(4f, 20f); path.lineTo(4f, 15f);
                 break;
             case COPY:
                 path.addRoundRect(8f, 8f, 21f, 21f, 2f, 2f, Path.Direction.CW);

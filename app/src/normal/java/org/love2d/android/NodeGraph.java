@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, TEXT, COMPARISON, LOGIC, FLOW, INPUT, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, TEXT, COMPARISON, LOGIC, FLOW, INPUT, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG, FUNCTIONS }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY, TABLE;
         boolean accepts(ValueType output) {
@@ -245,7 +245,23 @@ final class NodeGraph {
         SET_NEW_FONT("love.graphics.setNewFont", null, Category.GRAPHICS, null, null, null,
                 numeric("size", "24")),
         SET_LINE_WIDTH("love.graphics.setLineWidth", null, Category.GRAPHICS, null, null, null,
-                numeric("width", "2"));
+                numeric("width", "2")),
+        // ---- functions and raw Lua (v1.11.0, LuaNodeEditor-style) -----------------
+        // A diagram with one or more "function" events becomes a Lua module:
+        // every function node is exported as M.name() and the file ends with
+        // "return _cl_module", so ordinary Lua can use it with require().
+        FUNCTION("function", "", Category.FUNCTIONS, ValueType.TEXT, null, null),
+        WHILE("while", null, Category.FLOW, null, null, null,
+                new Input("condition", ValueType.BOOLEAN, "false")),
+        RETURN("return", null, Category.FUNCTIONS, null, null, null),
+        RETURN_NUMBER("return number", null, Category.FUNCTIONS, null, null, null,
+                new Input("value", ValueType.NUMBER, "0")),
+        RETURN_TEXT("return text", null, Category.FUNCTIONS, null, null, null,
+                new Input("value", ValueType.TEXT, "")),
+        RETURN_BOOLEAN("return boolean", null, Category.FUNCTIONS, null, null, null,
+                new Input("value", ValueType.BOOLEAN, "false")),
+        EXPRESSION_NUMBER("Lua expression", null, Category.FUNCTIONS, ValueType.TEXT, ValueType.NUMBER, null),
+        EXPRESSION_TEXT("Lua text expression", null, Category.FUNCTIONS, ValueType.TEXT, ValueType.TEXT, null);
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -330,6 +346,8 @@ final class NodeGraph {
         int inputCount() { return inputs.length; }
         boolean isScopedValue() { return scopedValue != null; }
         boolean isLoopIndex() { return this == LOOP_INDEX; }
+        boolean isExpression() { return this == EXPRESSION_NUMBER || this == EXPRESSION_TEXT; }
+        boolean isReturn() { return category == Category.FUNCTIONS && this != FUNCTION; }
         boolean isTextFunction() { return category == Category.TEXT; }
         Input inputAt(int index) { return inputs[index]; }
 
@@ -880,7 +898,7 @@ final class NodeGraph {
 
     Node add(Kind kind, float x, float y) {
         if (kind == null || nodes.size() >= MAX_NODES || !validPosition(x) || !validPosition(y)) return null;
-        if (kind.isEvent()) for (Node n : nodes) if (n.kind == kind) return null;
+        if (kind.isEvent() && kind != Kind.FUNCTION) for (Node n : nodes) if (n.kind == kind) return null;
         Node node = new Node(kind, x, y);
         nodes.add(node);
         codeChanged();
@@ -1184,6 +1202,10 @@ final class NodeGraph {
         }
         if (port < 0 && (kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
         if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
+        // v1.11.0: function names are Lua identifiers; expressions are one line of Lua.
+        if (port < 0 && kind == Kind.FUNCTION && !VARIABLE_NAME.matcher(valid).matches()) return null;
+        if (port < 0 && kind.isExpression() && (valid.trim().isEmpty() || valid.indexOf('\n') >= 0
+                || valid.indexOf('\r') >= 0)) return null;
         if (port >= 0 && kind.isTable() && "index".equals(kind.inputAt(port).name)) {
             double index = Double.parseDouble(valid);
             if (index < 1 || index > Integer.MAX_VALUE || index != Math.floor(index)) return null;
@@ -1488,6 +1510,8 @@ final class NodeGraph {
             if (node.kind.isAnimation()) { animations = true; media = true; }
             if (node.kind == Kind.ANIMATION_CREATE_SEQUENCE) selectedFrames = true;
         }
+        boolean functions = false;
+        for (Node node : nodes) if (node.kind == Kind.FUNCTION) functions = true;
         try {
             for (Kind kind : Kind.values()) {
                 if (!kind.isEvent()) continue;
@@ -1504,14 +1528,26 @@ final class NodeGraph {
                         if (physics) emitPhysicsHelpers(code);
                         if (animations) emitAnimationHelpers(code);
                         if (selectedFrames) emitAnimationSequenceHelper(code);
+                        if (functions) code.append("local _cl_module = {}\n");
                     }
                     if (code.length() > 0) code.append('\n');
-                    code.append("function ").append(kind.title)
+                    if (kind == Kind.FUNCTION) {
+                        if (!VARIABLE_NAME.matcher(node.text).matches()) {
+                            scopeKind = Kind.FUNCTION;
+                            return new Preview("", 0, false, true, scopeKind);
+                        }
+                        code.append("function _cl_module.").append(node.text).append("()\n");
+                    } else code.append("function ").append(kind.title)
                             .append('(').append(kind.callbackParameters).append(")\n");
                     disconnected -= emitChain(code, node.next, "    ");
                     code.append("end\n");
                     checkSourceLength(code);
                 }
+            }
+            // A file with function events is a module: hand it to require().
+            if (functions) {
+                code.append("\nreturn _cl_module\n");
+                checkSourceLength(code);
             }
             String source = code.toString();
             if (source.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= MAX_SOURCE_BYTES)
@@ -1528,7 +1564,20 @@ final class NodeGraph {
         DataExpressions expressions = new DataExpressions(code, indent);
         int emittedActions = 0;
         for (Node action = first; action != null; action = action.next) {
-            if (action.kind.isFlow()) {
+            if (action.kind.isFlow() && action.kind == Kind.WHILE) {
+                // The condition must be re-evaluated on every iteration: the
+                // value cache is cleared at the top of each pass.
+                expressions.ensureTable();
+                code.append(indent).append("while true do\n");
+                expressions.indent = indent + "    ";
+                expressions.invalidate();
+                String condition = expressions.input(action, 0);
+                expressions.indent = indent;
+                code.append(indent).append("    if not (").append(condition).append(") then break end\n");
+                emittedActions += emitChain(code, action.executionTarget(1), indent + "    ");
+                code.append(indent).append("end\n");
+                expressions.invalidate();
+            } else if (action.kind.isFlow()) {
                 String value = expressions.input(action, 0);
                 if (action.kind == Kind.FOR)
                     code.append(indent).append("for _cl_i = 1, (").append(value).append(") do\n");
@@ -1619,6 +1668,13 @@ final class NodeGraph {
                 code.append(indent).append(access).append(" = ").append(value).append('\n');
                 // A subsequent expression must observe the new value, even in loops.
                 expressions.invalidate();
+            } else if (action.kind.isReturn()) {
+                if (action.kind.inputCount() == 0) code.append(indent).append("return\n");
+                else code.append(indent).append("return ").append(expressions.input(action, 0)).append('\n');
+                expressions.invalidate();
+            } else if (action.kind.isExpression()) {
+                // A bare expression node in a flow does nothing; keep the chain valid.
+                expressions.output(action);
             } else {
                 String value = expressions.input(action, 0);
                 code.append(indent).append("print(").append(value).append(")\n");
@@ -1837,13 +1893,21 @@ final class NodeGraph {
         final boolean lazy = usesLazyExpressions();
         final boolean[] emitted = new boolean[nodes.size()];
         boolean tableCreated;
-        final String indent;
+        String indent;
         DataExpressions(StringBuilder code, String indent) { this.code = code; this.indent = indent; }
 
         String input(Node node, int port) {
             Node source = node.sources[port];
             if (source != null) return output(source);
             return literalLua(node.kind.inputAt(port).type, node.inputText(port));
+        }
+
+        /** Declare the value cache here, before a loop that clears it each pass. */
+        void ensureTable() {
+            if (tableCreated) return;
+            code.append(indent).append(lazy ? "local _cl_calc = { values = {}, ready = {} }\n"
+                    : "local _cl_values = {}\n");
+            tableCreated = true;
         }
 
         void invalidate() {
@@ -1867,6 +1931,7 @@ final class NodeGraph {
                 String value = bodyAccess(node) + ":" + node.kind.title + "()";
                 return node.kind == Kind.PHYSICS_ANGLE ? "math.deg(" + value + ")" : value;
             }
+            if (node.kind.isExpression()) return "(" + node.text.trim() + ")";
             if (node.kind.operator == null && node.kind.luaFunction == null && !node.kind.callResult
                     && !node.kind.isCalculatedRead())
                 return literalLua(node.kind.parameterType, node.text);

@@ -608,8 +608,7 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_new_project">New game project</string>
     <string name="cl_new_project_in">New game project in %1$s</string>
     <string name="cl_new_project_template">Choose a starting point</string>
-    <string name="cl_template_node_academy">Node Academy — a full learning game that teaches the node system (6 units, 9 examples)</string>
-    <string name="cl_template_blank">Blank game — the same structure with a tiny diagram to grow</string>
+    <string name="cl_template_blank">Blank game — main.lua with a tiny diagram to grow</string>
     <string name="cl_project_created">Game project created.</string>
     <string name="cl_project_create_failed">Could not create the project (folder exists or storage refused).</string>
     <string name="cl_node_conf_text">conf.lua holds settings, not a flow — edit it as text.</string>
@@ -667,4 +666,27 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_node_call_number_with2">call with 2 arguments → number</string>
     <string name="cl_node_call_text_with2">call with 2 arguments → text</string>
     <string name="cl_node_call_boolean_with2">call with 2 arguments → yes/no</string>
+    <!-- v1.11.0 node system rework -->
+    <string name="cl_node_category_functions">Functions &amp; Lua</string>
+    <string name="cl_node_help_functions">A Function node turns the diagram into a Lua module: each function becomes module.name() and the file ends with return, so your normal Lua can load it with require(\"file\") and call it. Lua expression nodes hold one line of real Lua (for example love.timer.getTime() * 2) when a value is easier to type than to connect. Return ends the current function or event.</string>
+    <string name="cl_node_help_while">While repeats the body as long as the condition is true. The condition is checked again before every pass; something in the body must eventually make it false.</string>
+    <string name="cl_node_function">Function</string>
+    <string name="cl_node_function_name">Function name</string>
+    <string name="cl_node_while">While</string>
+    <string name="cl_node_return">Return</string>
+    <string name="cl_node_return_number">Return number</string>
+    <string name="cl_node_return_text">Return text</string>
+    <string name="cl_node_return_boolean">Return true/false</string>
+    <string name="cl_node_expression_number">Lua expression</string>
+    <string name="cl_node_expression_text">Lua text expression</string>
+    <string name="cl_node_expression_label">Lua expression (one line)</string>
+    <string name="cl_node_function_name_invalid">Give the function a name: letters, digits or _ only.</string>
+    <string name="cl_node_more">More</string>
+    <string name="cl_node_fit">Fit to screen</string>
+    <string name="cl_node_generated_banner">Generated from the node diagram. Edit the diagram (NODES) or unlock this file as plain Lua.</string>
+    <string name="cl_node_open_in_nodes">Open in NODES</string>
+    <string name="cl_node_unlock_lua">Unlock as Lua</string>
+    <string name="cl_node_unlock_confirm">Remove the diagram and keep the current code as a normal Lua file? The diagram cannot be restored.</string>
+    <string name="cl_node_unlocked">Unlocked: this is now a plain Lua file.</string>
+    <string name="cl_node_connect_hint">Drag from a dot to connect. Long-press the canvas to add a node there.</string>
 </resources>
