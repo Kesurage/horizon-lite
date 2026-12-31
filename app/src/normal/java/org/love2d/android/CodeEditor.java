@@ -61,6 +61,10 @@ final class CodeEditor {
         /** v1.5.0 console: a command the editor itself does not handle.
          *  Return true when the host executed it. */
         default boolean onConsoleCommand(String command) { return false; }
+        /** v1.12.0: the typing pause ended with a dirty tab — journal it. */
+        default void onDraftIdle(File file, String text) {}
+        /** v1.12.0: the file was saved or discarded — drop its journal entry. */
+        default void onDraftCleared(File file) {}
 
     }
 
@@ -104,28 +108,23 @@ final class CodeEditor {
     private final CodeLovePairedDeletion soraPairedDeletion;
     private final CodeLoveClosingOvertype soraClosingOvertype;
 
-    // ---- adaptive tools row: CODE | NODES + SEARCH + REPLACE ----------
-    /** Editor modes: plain text and the CodeLove node graph. */
-    static final int MODE_CODE = 0;
-    static final int MODE_NODES = 1;
+    // ---- adaptive tools row: SEARCH + REPLACE + Lua diagnostics ---------
     interface Tools {
-        void onMode(int mode);
         void onSearch();
         void onReplace();
     }
     private final HorizontalScrollView toolsScroller;
     private final LinearLayout toolsRow;
-    private final TextView modeCodeButton;
-    private final TextView modeNodesButton;
     private final TextView toolSearchButton;
     private final TextView toolReplaceButton;
     private Tools tools;
-    private int activeMode = MODE_CODE;
     // ---- Lua diagnostics (code data tools): live balance check chip ------
     private TextView diagChip;
     private int diagProblemLine = -1;
     private String diagProblemMessage;
     private final Runnable diagScanRunnable = this::runLuaDiagnostics;
+    /** v1.12.0: crash-safe draft journal, written after a typing pause. */
+    private final Runnable draftSaveRunnable = this::journalActiveDraft;
 
     // ---- Console (v1.5.0: Source-engine style) ------------------------
     // Output buffer + a real command line: `>` prompt, history with the
@@ -160,19 +159,6 @@ final class CodeEditor {
     private java.util.ArrayList<int[]> findMatches = new ArrayList<>();
     /** Set for one touch on the Sora surface so a real tap may take focus. */
     private boolean editorTouched;
-
-    // ---- node editor (CodeLove 1.4 node system port) ---------------------
-    private NodeEditorView nodeEditor;
-    private LinearLayout nodeBanner;
-    private TextView viewBannerText, viewBannerOpen, viewBannerUnlock;
-    /** Absolute paths of tabs known to own a diagram (cleared when diagrams change). */
-    private final java.util.HashSet<String> nodeOwnedCache = new java.util.HashSet<>();
-    private final java.util.HashSet<String> nodePlainCache = new java.util.HashSet<>();
-    private boolean nodeMode;
-    private ProjectStorage nodeStorage;
-    /** Supplies the project storage the node editor reads and writes. */
-    interface NodeStorageSource { ProjectStorage storage(); }
-    private NodeStorageSource nodeStorageSource;
 
     // ---- v1.4.3 restore: Termux-style extra keys row -------------------
     /** Run hook for the "run" key in the extra keys row. */
@@ -286,8 +272,6 @@ final class CodeEditor {
         toolsRow.setOrientation(LinearLayout.HORIZONTAL);
         toolsRow.setGravity(Gravity.CENTER_VERTICAL);
         toolsRow.setPadding(dp(4), dp(3), dp(4), dp(3));
-        modeCodeButton = modeButton("CODE", MODE_CODE);
-        modeNodesButton = modeButton("NODES", MODE_NODES);
         toolSearchButton = toolButton("SEARCH", () -> { if (tools != null) tools.onSearch(); });
         toolReplaceButton = toolButton("REPLACE", () -> { if (tools != null) tools.onReplace(); });
         diagChip = new TextView(activity);
@@ -336,33 +320,6 @@ final class CodeEditor {
             ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
         dividerLp.setMargins(0, dp(10), 0, dp(6));
         view.addView(divider, dividerLp);
-
-        // v1.11.0: a file that owns a node diagram is generated code. Its text
-        // tab is read-only and says so, instead of letting hand edits and the
-        // diagram drift apart (the old "Lua changed / saving blocked" conflict).
-        nodeBanner = new LinearLayout(activity);
-        nodeBanner.setOrientation(LinearLayout.VERTICAL);
-        nodeBanner.setPadding(dp(12), dp(8), dp(12), dp(8));
-        nodeBanner.addView(viewBannerText = new TextView(activity), new LinearLayout.LayoutParams(-1, -2));
-        viewBannerText.setTextSize(12);
-        viewBannerText.setTextColor(Workspace.COLOR_TEXT);
-        LinearLayout bannerActions = new LinearLayout(activity);
-        bannerActions.setOrientation(LinearLayout.HORIZONTAL);
-        bannerActions.setGravity(Gravity.END);
-        viewBannerOpen = bannerButton(R.string.cl_node_open_in_nodes, true);
-        viewBannerUnlock = bannerButton(R.string.cl_node_unlock_lua, false);
-        LinearLayout.LayoutParams actionLp = new LinearLayout.LayoutParams(-2, dp(32));
-        actionLp.leftMargin = dp(8);
-        bannerActions.addView(viewBannerUnlock, actionLp);
-        bannerActions.addView(viewBannerOpen, actionLp);
-        nodeBanner.addView(bannerActions, new LinearLayout.LayoutParams(-1, -2));
-        viewBannerOpen.setOnClickListener(v -> {
-            if (!nodeMode) toggleNodeMode();
-        });
-        viewBannerUnlock.setOnClickListener(v -> unlockDiagram());
-        nodeBanner.setVisibility(View.GONE);
-        view.addView(nodeBanner, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Sora gerencia a edicao, os numeros de linha, a selecao e a rolagem.
         soraInput = new io.github.rosemoe.sora.widget.CodeEditor(activity);
@@ -430,15 +387,11 @@ final class CodeEditor {
                     soraInput.removeCallbacks(diagScanRunnable);
                     soraInput.postDelayed(diagScanRunnable, 450);
                 }
+                soraInput.removeCallbacks(draftSaveRunnable);
+                soraInput.postDelayed(draftSaveRunnable, 800);
             });
         view.addView(soraInput, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        // Node editor (CodeLove 1.4 port): a second full-area surface that
-        // replaces the text editor while node mode is on. Same weight, so
-        // only the visible one takes the space.
-        // v1.11.0: the canvas is built on first use (see nodeEditor(boolean)),
-        // so startup no longer pays for ~80 views nobody sees yet.
 
         // Tela inicial do modo vertical, sem criar nenhum arquivo ficticio.
         emptyState = new LinearLayout(activity);
@@ -830,9 +783,6 @@ final class CodeEditor {
             String last = CrashNote.last(activity);
             appendLogRaw(last == null ? "[crash] no crash recorded" : "[crash] " + last,
                 last == null ? Workspace.COLOR_MUTED : Workspace.COLOR_DANGER);
-        } else if (command.equals("nodes")) {
-            appendLogRaw("[nodes] opening the node canvas …", Workspace.SHEET_GOLD);
-            if (tools != null) tools.onMode(MODE_NODES);
         } else if (!listener.onConsoleCommand(raw)) {
             appendLogRaw("unknown command \"" + raw + "\" — type help", Workspace.COLOR_DANGER);
         }
@@ -862,7 +812,6 @@ final class CodeEditor {
             "  open <file>       open a project file in the editor",
             "  find <text>       search the open file",
             "  grep <text>       search every .lua in the project",
-            "  nodes             open the node canvas (creates a script if none is open)",
             "  diag              scan the project for errors",
             "  log on|off        detailed run-log reports",
             "  renderer          requested vs actual backend",
@@ -932,10 +881,39 @@ final class CodeEditor {
         soraInput.postDelayed(diagScanRunnable, 250);
     }
 
+    /** v1.12.0: hands the dirty tab's text to the host's draft journal. */
+    private void journalActiveDraft() {
+        if (file == null || !dirty || loading) return;
+        listener.onDraftIdle(file, soraInput.getText().toString());
+    }
+
+    /**
+     * v1.12.0: reopens a file and restores text recovered from the draft
+     * journal. The tab lands dirty, exactly as it was before the crash.
+     */
+    boolean recoverDraft(File target, String text) {
+        if (target == null || text == null || !open(target)) return false;
+        if (!target.equals(file)) return false;
+        loading = true;
+        try {
+            soraInput.setText(text);
+        } finally {
+            loading = false;
+        }
+        dirty = true;
+        saveFailureNotified = false;
+        TabState tab = openTabs.get(target.getAbsolutePath());
+        if (tab != null) tab.text = text;
+        renderTabStrip();
+        listener.onEdited();
+        scheduleLuaDiagnostics();
+        return true;
+    }
+
     /** Runs the balance scan now and updates the tools-row chip. */
     private void runLuaDiagnostics() {
         if (diagChip == null) return;
-        LuaDiagnostics.Problem problem = file != null && highlightLua && !nodeMode
+        LuaDiagnostics.Problem problem = file != null && highlightLua
             ? LuaDiagnostics.scan(soraInput.getText().toString()) : null;
         diagProblemLine = problem == null ? -1 : problem.line;
         diagProblemMessage = problem == null ? null : problem.message;
@@ -982,17 +960,14 @@ final class CodeEditor {
 
     /** Refresh localized editor chrome without replacing the document. */
     void applyLanguage() {
-        if (nodeEditor != null) nodeEditor.applyLanguage();
         filesMenuButton.setContentDescription(activity.getString(R.string.cl_open_files));
         emptyTitle.setText(activity.getString(R.string.cl_empty_open));
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
-        if (nodeEditor != null) nodeEditor.applyLanguage();
         renderTabStrip();
     }
 
     void applyAppearance() {
-        if (nodeEditor != null) nodeEditor.applyAppearance();
         view.setBackground(box(Workspace.COLOR_PANEL, 0, false));
         filesMenuButton.setTextColor(Workspace.COLOR_TEXT);
         filesMenuButton.setBackground(box(Workspace.COLOR_FIELD, 10, false));
@@ -1029,32 +1004,9 @@ final class CodeEditor {
 
     // ------------------------------------------------ adaptive tools row
 
-    /** Workspace wires the mode and find/replace actions here. */
+    /** Workspace wires the find/replace actions here. */
     void setTools(Tools listener) {
         this.tools = listener;
-    }
-
-    /** Highlights CODE / NODES / FORGE so the row always shows the live mode. */
-    void setActiveMode(int mode) {
-        activeMode = mode;
-        styleTools();
-    }
-
-    private TextView modeButton(String label, int mode) {
-        TextView button = new TextView(activity);
-        button.setText(label);
-        button.setTextSize(9);
-        button.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(10), 0, dp(10), 0);
-        HorizonsKit.hudPress(button);
-        button.setOnClickListener(v -> {
-            if (tools != null) tools.onMode(mode);
-        });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -1);
-        params.rightMargin = dp(4);
-        toolsRow.addView(button, params);
-        return button;
     }
 
     private TextView toolButton(String label, Runnable action) {
@@ -1072,10 +1024,8 @@ final class CodeEditor {
         return button;
     }
 
-    /** Re-paints the row for the active mode and the current theme. */
+    /** Re-paints the row for the current theme. */
     private void styleTools() {
-        styleMode(modeCodeButton, activeMode == MODE_CODE);
-        styleMode(modeNodesButton, activeMode == MODE_NODES);
         styleTool(toolSearchButton);
         styleTool(toolReplaceButton);
         styleDiagChip();
@@ -1083,14 +1033,6 @@ final class CodeEditor {
             toolsScroller.setBackgroundColor(Workspace.isLightTheme()
                 ? Workspace.COLOR_FIELD : Workspace.SHEET_CONTROL_TOP);
         }
-    }
-
-    private void styleMode(TextView button, boolean active) {
-        if (button == null) return;
-        button.setTextColor(active ? Workspace.actionText(Workspace.COLOR_FOLDER)
-            : Workspace.COLOR_MUTED);
-        button.setBackground(box(active ? Workspace.actionBackground(Workspace.COLOR_FOLDER)
-            : Workspace.COLOR_FIELD, 8, false));
     }
 
     private void styleTool(TextView button) {
@@ -1173,15 +1115,9 @@ final class CodeEditor {
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         emptyState.setVisibility(noFile ? View.VISIBLE : View.GONE);
         soraInput.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        // With nothing open the row shows NODES only — v1.7.1 hid the whole
-        // row, so "there is no button for the node unless I open a .lua" was
-        // literally true and NODES had no entry point. NODES with no file now
-        // offers to create a node script, so the button must stay reachable.
-        toolsScroller.setVisibility(View.VISIBLE);
-        modeCodeButton.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        toolSearchButton.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        toolReplaceButton.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        if (diagChip != null) diagChip.setVisibility(noFile ? View.GONE : View.VISIBLE);
+        // SEARCH / REPLACE and the diagnostics chip only act on an open
+        // file, so the whole row goes away with the empty state.
+        toolsScroller.setVisibility(noFile ? View.GONE : View.VISIBLE);
         if (noFile) title.setText("Horizon-Lite");
     }
 
@@ -1197,9 +1133,6 @@ final class CodeEditor {
     }
 
     private void showTab(TabState tab) {
-        // A tab switch while the node canvas is showing must leave canvas mode:
-        // otherwise the stale graph stays visible over the newly opened file.
-        exitNodeModeForSwitch();
         soraParameterHints.setEnabled(false);
         soraOutdent.setEnabled(false);
         soraPairedDeletion.setEnabled(false);
@@ -1225,7 +1158,6 @@ final class CodeEditor {
         saveFailureNotified = false;
         title.setText(file.getName());
         updateEmptyState();
-        updateNodeOwnedState();
         scheduleLuaDiagnostics();
         soraParameterHints.setEnabled(highlightLua);
         soraOutdent.setEnabled(highlightLua);
@@ -1315,13 +1247,6 @@ final class CodeEditor {
     /** Selecionar uma aba preserva texto nao salvo nas demais. */
     boolean open(File target) {
         if (target == null) return false;
-        // A tapped .node file is a node diagram request, never a text tab:
-        // the v1.7.1 build opened it as a blank text tab and users read that
-        // as "the node editor is broken". Route it to the diagram flow.
-        if (target.getName().toLowerCase(Locale.ROOT).endsWith(".node")) {
-            openDiagramFile(target);
-            return true;
-        }
         String key = target.getAbsolutePath();
         if (file != null && file.getAbsolutePath().equals(key)) return true;
         TabState next = openTabs.get(key);
@@ -1343,7 +1268,6 @@ final class CodeEditor {
     }
 
     private void emptyEditor() {
-        exitNodeModeForSwitch();
         soraParameterHints.setEnabled(false);
         soraOutdent.setEnabled(false);
         soraPairedDeletion.setEnabled(false);
@@ -1356,7 +1280,6 @@ final class CodeEditor {
         finally { loading = false; }
         title.setText("");
         updateEmptyState();
-        updateNodeOwnedState();
         runLuaDiagnostics();
         renderTabStrip();
         listener.onClosed();
@@ -1473,6 +1396,7 @@ final class CodeEditor {
             if (ok) {
                 tab.dirty = false;
                 tab.original = tab.text;
+                listener.onDraftCleared(tab.file);
                 if (tab.file.equals(file != null ? file.getAbsolutePath() : null)) {
                     originalText = tab.text;
                     dirty = false;
@@ -1657,6 +1581,8 @@ final class CodeEditor {
             tab.dirty = false;
         }
         renderTabStrip();
+        soraInput.removeCallbacks(draftSaveRunnable);
+        listener.onDraftCleared(file);
         // Saved text is committed: report the balance check immediately
         // instead of waiting for the debounce.
         runLuaDiagnostics();
@@ -1709,7 +1635,7 @@ final class CodeEditor {
         }
     }
 
-    /** Theme colors for any Sora surface (main editor + node code preview). */
+    /** Theme colors for the Sora editor surface. */
     static io.github.rosemoe.sora.widget.schemes.EditorColorScheme createSoraColorScheme() {
         io.github.rosemoe.sora.widget.schemes.EditorColorScheme soraColors =
             new io.github.rosemoe.sora.widget.schemes.EditorColorScheme();
@@ -2086,7 +2012,7 @@ final class CodeEditor {
         return out;
     }
 
-    // ------------------------------------------ node editor (CodeLove 1.4 port)
+    // ------------------------------------------------ in-file find bar (v1.4.3)
 
     /** The in-file find bar, created the first time SEARCH opens it. */
     private LinearLayout findBar() {
@@ -2101,582 +2027,6 @@ final class CodeEditor {
             else view.addView(findBar, lp);
         }
         return findBar;
-    }
-
-    /**
-     * The node canvas, created on demand and inserted above the empty state so
-     * the z-order matches the old eager layout.
-     */
-    private NodeEditorView nodeEditor(boolean create) {
-        if (nodeEditor == null && create) {
-            nodeEditor = new NodeEditorView(activity, this::renderTabStrip, this::saveNodeDiagram);
-            nodeEditor.setVisibility(View.GONE);
-            int index = emptyState == null ? -1 : view.indexOfChild(emptyState);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-            if (index >= 0) view.addView(nodeEditor, index, lp);
-            else view.addView(nodeEditor, lp);
-        }
-        return nodeEditor;
-    }
-
-    /** Workspace supplies the project storage for the active project. */
-    void setNodeStorageSource(NodeStorageSource source) {
-        this.nodeStorageSource = source;
-    }
-
-    boolean isNodeMode() { return nodeMode; }
-
-    /** Workspace entry (the "Node diagram" menu item): land on the canvas. */
-    void openNodeMode() {
-        if (!nodeMode) toggleNodeMode();
-    }
-
-    /** Switches between the text editor and the node canvas for this file. */
-    void toggleNodeMode() {
-        if (nodeEditor(true) == null) return;
-        if (!nodeMode) {
-            ProjectStorage storage = nodeStorageSource == null ? null : nodeStorageSource.storage();
-            if (file == null) {
-                // NODES with nothing open must still lead somewhere: reopen
-                // the last diagram (or any existing one) and, failing that,
-                // create a fresh node script right away — no dead end, no
-                // "open a Lua file" notice.
-                if (storage != null) openNodeHome(storage);
-                else CodeLoveNotice.show(activity, R.string.cl_node_need_project);
-                return;
-            }
-            if (storage == null) {
-                CodeLoveNotice.show(activity, R.string.cl_node_need_project);
-                return;
-            }
-            if (!file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
-                // Diagrams only bind to Lua sources; a non-Lua tab would open a
-                // dead canvas (graph stays null, no toolbar) — offer the flow
-                // that works instead of the blank screen v1.7.1 showed.
-                offerNewNodeFile(storage);
-                return;
-            }
-            if ("conf.lua".equals(file.getName().toLowerCase(Locale.ROOT))) {
-                // conf.lua holds settings, not a flow; a diagram there would
-                // generate callbacks and break the configuration.
-                CodeLoveNotice.show(activity, R.string.cl_node_conf_text);
-                return;
-            }
-            try {
-                // The node storage is created lazily and only knows the
-                // project root; make it list the file's ancestors so the
-                // document id (and thus recoveryTarget) resolves. Without
-                // this the whole open failed with "document unavailable".
-                if (storage.resolveOpenDocument(file) == null) {
-                    try {
-                        storage.list(file.getParentFile());
-                    } catch (IOException learned) { }
-                    if (storage.resolveOpenDocument(file) == null) {
-                        CodeLoveNotice.show(activity, R.string.cl_node_need_file);
-                        return;
-                    }
-                }
-                String existing = storage.readNodeMetadata(file);
-                boolean seeded = false;
-                if (existing == null) {
-                    // A diagram may only be created for a file that is still
-                    // empty; otherwise the generated code would fight the
-                    // source already written by hand. Offer a fresh visual
-                    // Lua file instead of silently doing nothing.
-                    if (!soraInput.getText().toString().trim().isEmpty()) {
-                        offerNewNodeFile(storage);
-                        return;
-                    }
-                    // A brand-new visual script starts from the runnable
-                    // starter diagram (two event chains) — never a blank void.
-                    seedNewDiagram(storage, file);
-                    seeded = true;
-                    nodeOwnedCache.add(file.getAbsolutePath());
-                    nodePlainCache.remove(file.getAbsolutePath());
-                }
-                EditorRecoveryStore.Target target = storage.recoveryTarget(file);
-                nodeStorage = storage;
-                nodeMode = true;
-                nodeEditor.setFile(file, target, storage, soraInput.getText().toString());
-                soraInput.setVisibility(View.GONE);
-                nodeEditor.setVisibility(View.VISIBLE);
-                nodeEditor.requestFocus();
-                nodeEditor.maybeShowGuide();
-                rememberNodeScript(storage, file);
-                if (seeded) CodeLoveNotice.success(activity, R.string.cl_node_starter_seeded);
-            } catch (IOException | RuntimeException error) {
-                Log.w(TAG, "Cannot open node editor", error);
-                CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
-            }
-        } else {
-            exitNodeModeForSwitch();
-            soraInput.requestFocus();
-        }
-        setActiveMode(nodeMode ? MODE_NODES : MODE_CODE);
-        updateNodeOwnedState();
-        renderTabStrip();
-    }
-
-    /** Leaves canvas mode without touching tabs (tab switch / close / empty). */
-    private void exitNodeModeForSwitch() {
-        if (!nodeMode) return;
-        // The text tab shows the saved file: save the diagram first so the
-        // two views of the same file cannot disagree.
-        try {
-            flushActiveDiagram();
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Diagram auto-save on switch failed", error);
-        }
-        nodeMode = false;
-        if (nodeEditor != null) {
-            nodeEditor.closeTransientEditors();
-            nodeEditor.setVisibility(View.GONE);
-        }
-        soraInput.setVisibility(View.VISIBLE);
-        setActiveMode(MODE_CODE);
-    }
-
-    /**
-     * A tapped .node file opens the node canvas. The project's real diagrams
-     * live in the hidden .codelove mirror; a user-made .node is treated as a
-     * request to edit that script visually: bind it to a sibling .lua (a
-     * main.lua.node taps straight into main.lua, a bare graph.node binds to
-     * graph.lua) and, when the script does not exist yet, offer to create it.
-     * A .node carrying a real diagram payload is migrated into the sidecar.
-     */
-    private void openDiagramFile(File nodeFile) {
-        ProjectStorage storage = nodeStorageSource == null ? null : nodeStorageSource.storage();
-        if (storage == null) {
-            CodeLoveNotice.show(activity, R.string.cl_node_need_project);
-            return;
-        }
-        File parent = nodeFile.getParentFile();
-        // Real sidecars live in the hidden .codelove mirror of the project
-        // tree; a sidecar tapped there must bind to the Lua it mirrors, not
-        // offer to create a script inside the mirror.
-        File root = storage.root();
-        if (root != null && parent != null) {
-            String mirrorPrefix = root.getAbsolutePath() + File.separator
-                    + NodeGraphStore.DIRECTORY + File.separator;
-            String parentPath = parent.getAbsolutePath() + File.separator;
-            if (parentPath.startsWith(mirrorPrefix)) {
-                String relative = parentPath.substring(mirrorPrefix.length());
-                parent = relative.isEmpty() ? root : new File(root, relative);
-            }
-        }
-        String name = nodeFile.getName();
-        String base = name.substring(0, name.length() - ".node".length());
-        if (!base.toLowerCase(Locale.ROOT).endsWith(".lua")) base = base + ".lua";
-        final String scriptName = base;
-        final File scriptParent = parent;
-        File bound = new File(parent, base);
-        try {
-            storage.list(parent);
-        } catch (IOException learned) { }
-        boolean exists;
-        try {
-            exists = projectChildExists(storage, parent, base);
-        } catch (IOException error) {
-            exists = false;
-        }
-        if (!exists) {
-            CodeLoveModal.confirm(activity,
-                activity.getString(R.string.cl_node_open_diagram_title),
-                activity.getString(R.string.cl_node_open_diagram_message, scriptName),
-                activity.getString(R.string.cl_node_open_diagram_create),
-                () -> createBoundLuaAndOpen(storage, scriptParent, scriptName, nodeFile), null);
-            return;
-        }
-        if (!open(bound)) {
-            CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
-            return;
-        }
-        migrateNodePayload(storage, bound, nodeFile);
-        if (!nodeMode) toggleNodeMode();
-    }
-
-    /** Creates the Lua script a bare .node file stands for, then opens the canvas. */
-    private void createBoundLuaAndOpen(ProjectStorage storage, File parent, String base, File nodeFile) {
-        try {
-            storage.createNodeFile(parent, base);
-            // The editor reads through its own tab storage (a DirectSafStorage
-            // for SAF projects): make it learn the new document before open().
-            // v1.8.0 cast the ProjectStorage here — the two classes are
-            // siblings, so CI rejected it and the build never shipped.
-            if (this.storage instanceof DirectSafStorage) ((DirectSafStorage) this.storage).list(parent);
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot create node script", error);
-            CodeLoveNotice.error(activity, R.string.cl_node_create_failed);
-            return;
-        }
-        File bound = new File(parent, base);
-        migrateNodePayload(storage, bound, nodeFile);
-        if (!open(bound)) {
-            CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
-            return;
-        }
-        if (!nodeMode) toggleNodeMode();
-    }
-
-    /** Best effort: adopt a real diagram payload typed into the tapped .node. */
-    private void migrateNodePayload(ProjectStorage storage, File bound, File nodeFile) {
-        try {
-            if (storage.readNodeMetadata(bound) != null) return;
-            String raw = null;
-            try {
-                raw = storage.contains(nodeFile)
-                    ? storage.readText(nodeFile, MAX_BYTES) : readText(nodeFile);
-            } catch (IOException unreadable) {
-                return;
-            }
-            if (raw == null || raw.trim().isEmpty()) return;
-            if (NodeGraphStore.decode(raw) == null) return;
-            File metadata = storage.nodeMetadata(bound, false, true);
-            if (metadata != null) storage.writeText(metadata, raw);
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Node payload migration skipped", error);
-        }
-    }
-
-    /**
-     * NODES with no file open: reopen the diagram used last in this project,
-     * else any existing diagram, else create a fresh visual script (starter
-     * diagram included) in the project root and open the canvas on it.
-     */
-    private void openNodeHome(ProjectStorage storage) {
-        File root = storage.root();
-        if (root == null) {
-            CodeLoveNotice.show(activity, R.string.cl_node_need_project);
-            return;
-        }
-        File last = rememberedNodeScript(storage);
-        if (last != null && openKnownFile(last)) {
-            if (!nodeMode) toggleNodeMode();
-            return;
-        }
-        File existing = findNodeScript(storage, root, 0);
-        if (existing != null && openKnownFile(existing)) {
-            if (!nodeMode) toggleNodeMode();
-            return;
-        }
-        createScriptAndOpen(storage, root);
-    }
-
-    /** Opens a file the tab storage may not have listed yet (SAF subfolders). */
-    private boolean openKnownFile(File target) {
-        ProjectStorage project = nodeStorageSource == null ? null : nodeStorageSource.storage();
-        if (project == null || target.getParentFile() == null) return false;
-        try {
-            if (this.storage instanceof DirectSafStorage)
-                ((DirectSafStorage) this.storage).list(target.getParentFile());
-            else project.list(target.getParentFile());
-        } catch (IOException | RuntimeException learned) { }
-        return open(target);
-    }
-
-    /** First diagram source in a folder (then its subfolders, two levels). */
-    private File findNodeScript(ProjectStorage storage, File folder, int depth) {
-        try {
-            java.util.TreeSet<String> names = new java.util.TreeSet<>(storage.nodeDiagramNames(folder));
-            if (!names.isEmpty()) return new File(folder, names.first());
-            if (depth >= 2) return null;
-            for (ProjectStorage.Entry entry : storage.list(folder)) {
-                if (!entry.directory || entry.name.startsWith(".") || entry.name.equals("lib")) continue;
-                File found = findNodeScript(storage, entry.file, depth + 1);
-                if (found != null) return found;
-            }
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot look for node scripts", error);
-        }
-        return null;
-    }
-
-    private static final String NODE_LAST_PREF = "node_last_script";
-
-    private void rememberNodeScript(ProjectStorage storage, File file) {
-        try {
-            android.content.SharedPreferences prefs = activity
-                    .getSharedPreferences("codelove", android.content.Context.MODE_PRIVATE);
-            prefs.edit().putString(NODE_LAST_PREF, storage.rootIdentity() + "|" + file.getAbsolutePath())
-                    .apply();
-        } catch (RuntimeException ignored) {
-        }
-    }
-
-    private File rememberedNodeScript(ProjectStorage storage) {
-        try {
-            android.content.SharedPreferences prefs = activity
-                    .getSharedPreferences("codelove", android.content.Context.MODE_PRIVATE);
-            String value = prefs.getString(NODE_LAST_PREF, null);
-            if (value == null) return null;
-            int split = value.indexOf('|');
-            if (split < 0 || !value.substring(0, split).equals(storage.rootIdentity())) return null;
-            File candidate = new File(value.substring(split + 1));
-            return candidate;
-        } catch (RuntimeException error) {
-            return null;
-        }
-    }
-
-    /**
-     * A brand-new visual script starts from the starter diagram: the diagram
-     * sidecar and the generated Lua are written together so CODE and NODES
-     * agree from the first second (no "source differs" conflict).
-     */
-    private void seedNewDiagram(ProjectStorage storage, File file) {
-        try {
-            NodeGraph starter = NodeGraph.starter();
-            File metadata = storage.nodeMetadata(file, false, true);
-            if (metadata == null || !storage.writeText(metadata, NodeGraphStore.encode(starter))
-                    || !storage.writeText(file, starter.preview().code)) {
-                throw new IOException("Starter diagram write failed");
-            }
-            reloadNodeDocument();
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot seed starter diagram", error);
-            CodeLoveNotice.show(activity, R.string.cl_node_cleanup_failed);
-        }
-    }
-
-    /** Creates a fresh visual script in {@code root} and opens the canvas on it. */
-    private void createScriptAndOpen(ProjectStorage storage, File root) {
-        String base = "untitled-nodes.lua";
-        int index = 1;
-        try {
-            while (projectChildExists(storage, root, base)) {
-                base = "untitled-nodes" + (++index) + ".lua";
-            }
-        } catch (IOException error) {
-            Log.w(TAG, "Cannot scan project for new script name", error);
-        }
-        try {
-            File created = storage.createNodeFile(root, base).file;
-            if (this.storage instanceof DirectSafStorage) ((DirectSafStorage) this.storage).list(root);
-            if (!open(created)) {
-                CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
-                return;
-            }
-            if (!nodeMode) toggleNodeMode();
-            CodeLoveNotice.show(activity, activity.getString(R.string.cl_node_created, base));
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot create node script", error);
-            CodeLoveNotice.error(activity, R.string.cl_node_create_failed);
-        }
-    }
-
-    /** Offers to create a fresh visual Lua file with its own diagram. */
-    private void offerNewNodeFile(ProjectStorage storage) {
-        CodeLoveModal.confirm(activity, "No diagram for this file",
-            "This file was written by hand. Create a new visual Lua file "
-                + "(empty, with a diagram) next to it and open it in the node editor?",
-            "CREATE", () -> createNodeFileAndOpen(storage), null);
-    }
-
-    private void createNodeFileAndOpen(ProjectStorage storage) {
-        if (file == null || storage == null) return;
-        try {
-            File parent = file.getParentFile();
-            try {
-                storage.resolveOpenDocument(file);
-            } catch (IOException learned) { }
-            String base = file.getName();
-            if (base.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) {
-                base = base.substring(0, base.length() - 4);
-            }
-            String name = base + "-nodes.lua";
-            int index = 1;
-            while (projectChildExists(storage, parent, name)) {
-                name = base + "-nodes" + (++index) + ".lua";
-            }
-            File created = storage.createNodeFile(parent, name).file;
-            if (this.storage instanceof DirectSafStorage) {
-                // learn the new document so the editor can read it back
-                ((DirectSafStorage) this.storage).list(parent);
-            }
-            open(created);
-            toggleNodeMode();
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot create node file", error);
-            CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
-        }
-    }
-
-    private static boolean projectChildExists(ProjectStorage storage, File parent,
-                                              String name) throws IOException {
-        for (ProjectStorage.Entry entry : storage.list(parent)) {
-            if (!entry.directory && entry.name.equals(name)) return true;
-        }
-        return false;
-    }
-
-    private TextView bannerButton(int label, boolean accent) {
-        TextView button = new TextView(activity);
-        button.setText(label);
-        button.setTextSize(12);
-        button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(12), 0, dp(12), 0);
-        button.setTextColor(accent ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_TEXT);
-        button.setBackground(box(accent ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 10, false));
-        return button;
-    }
-
-    /** True when the Lua file currently owns a node diagram (cached per path). */
-    private boolean ownsDiagram(File f) {
-        if (f == null) return false;
-        String key = f.getAbsolutePath();
-        if (nodeOwnedCache.contains(key)) return true;
-        if (nodePlainCache.contains(key)) return false;
-        ProjectStorage project = nodeStorageSource == null ? null : nodeStorageSource.storage();
-        boolean owned = false;
-        if (project != null) {
-            try {
-                owned = project.readNodeMetadata(f) != null;
-            } catch (IOException | RuntimeException error) {
-                owned = false;
-            }
-        }
-        (owned ? nodeOwnedCache : nodePlainCache).add(key);
-        return owned;
-    }
-
-    /** Applies the read-only + banner policy for the active tab. Call after every tab/mode change. */
-    private void updateNodeOwnedState() {
-        boolean owned = file != null && ownsDiagram(file);
-        boolean readOnly = owned && !nodeMode;
-        if (soraInput.isEditable() == readOnly) soraInput.setEditable(!readOnly);
-        if (readOnly) {
-            viewBannerText.setText(R.string.cl_node_generated_banner);
-            nodeBanner.setVisibility(View.VISIBLE);
-        } else nodeBanner.setVisibility(View.GONE);
-    }
-
-    /** "Unlock as Lua": keep the code, drop the diagram. */
-    private void unlockDiagram() {
-        final File target = file;
-        ProjectStorage project = nodeStorageSource == null ? null : nodeStorageSource.storage();
-        if (target == null || project == null || nodeMode) return;
-        if (dirty) {
-            CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
-            return;
-        }
-        if (nodeEditor != null && nodeEditor.hasDirtyGraphs()) {
-            CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
-            return;
-        }
-        CodeLoveModal.confirm(activity,
-                activity.getString(R.string.cl_node_unlock_lua),
-                activity.getString(R.string.cl_node_unlock_confirm),
-                activity.getString(R.string.cl_node_unlock_lua), () -> {
-            try {
-                project.detachNodeMetadata(target);
-            } catch (IOException | RuntimeException error) {
-                Log.w(TAG, "Cannot unlock diagram", error);
-                CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
-                return;
-            }
-            nodeOwnedCache.remove(target.getAbsolutePath());
-            nodePlainCache.add(target.getAbsolutePath());
-            if (nodeEditor != null) {
-                try {
-                    nodeEditor.forgetCleanGraph(target, project.recoveryTarget(target));
-                } catch (IOException | RuntimeException ignored) { }
-            }
-            updateNodeOwnedState();
-            CodeLoveNotice.success(activity, R.string.cl_node_unlocked);
-        }, () -> { });
-    }
-
-    /**
-     * v1.11.1: saves a dirty diagram automatically. Run (preview) and leaving
-     * NODES mode both call this, so the code that runs and the text you read
-     * always match the canvas — the Save entry lives in the More menu and
-     * hunting for it left previews running one edit behind.
-     */
-    void flushActiveDiagram() {
-        if (nodeEditor == null || file == null || nodeStorage == null) return;
-        NodeGraph graph = nodeEditor.currentGraph();
-        if (graph == null || !nodeEditor.isCurrentGraph(graph) || !graph.isDirty()) return;
-        NodeGraph.SourceBinding binding = nodeEditor.playbackBinding();
-        if (binding == null || binding.metadata == null) return;
-        nodeAutosaving = true;
-        try {
-            saveNodeDiagram(graph, binding.metadata);
-        } finally {
-            nodeAutosaving = false;
-        }
-    }
-
-    /** Set while flushActiveDiagram() runs, so the save notice is skipped. */
-    private boolean nodeAutosaving;
-
-    /** Writes the generated Lua plus its diagram metadata, then reloads. */
-    private void saveNodeDiagram(NodeGraph graph, String previousMetadata) {
-        if (!nodeMode || file == null || nodeStorage == null || nodeEditor == null
-                || !nodeEditor.isCurrentGraph(graph) || previousMetadata == null
-                || nodeEditor.hasSourceConflict()) return;
-        if (dirty) {
-            CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
-            return;
-        }
-        try {
-            NodeGraph.Preview preview = graph.preview();
-            if (preview.invalidDeltaScope) {
-                if (preview.scopeKind == NodeGraph.Kind.FUNCTION) {
-                    CodeLoveNotice.show(activity, R.string.cl_node_function_name_invalid);
-                    return;
-                }
-                CodeLoveNotice.show(activity, preview.scopeKind == NodeGraph.Kind.LOOP_INDEX
-                        ? R.string.cl_node_loop_scope : preview.scopeKind != null && preview.scopeKind != NodeGraph.Kind.UPDATE
-                        ? R.string.cl_node_scope_value : R.string.cl_node_delta_scope);
-                return;
-            }
-            String metadata = NodeGraphStore.encode(graph);
-            if (preview.tooLarge || preview.code.getBytes(
-                    java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES) {
-                CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
-                return;
-            }
-            File sidecar = nodeStorage.nodeMetadata(file, false, true);
-            if (sidecar == null || !nodeStorage.writeText(file, preview.code)
-                    || !nodeStorage.writeText(sidecar, metadata)) {
-                throw new IOException("Diagram save failed");
-            }
-            nodeOwnedCache.add(file.getAbsolutePath());
-            nodePlainCache.remove(file.getAbsolutePath());
-            reloadNodeDocument();
-            updateNodeOwnedState();
-            // v1.11.1: auto-saves are silent — the save chip already updates.
-            if (!nodeAutosaving) CodeLoveNotice.success(activity, R.string.cl_node_saved);
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot save node diagram", error);
-            CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
-        }
-    }
-
-    /** Reloads the active tab from storage without marking it dirty. */
-    private void reloadNodeDocument() {
-        TabState tab = file == null ? null : openTabs.get(file.getAbsolutePath());
-        if (tab == null) return;
-        String text;
-        try {
-            text = storage != null ? storage.readText(file, MAX_BYTES) : readText(file);
-        } catch (IOException error) {
-            return;
-        }
-        if (text == null) return;
-        loading = true;
-        try {
-            soraInput.setText(text);
-        } finally {
-            loading = false;
-        }
-        tab.text = text;
-        tab.original = text;
-        originalText = text;
-        dirty = false;
-        renderTabStrip();
     }
 
     // ------------------------------------------------ extra keys (v1.4.3 restore)

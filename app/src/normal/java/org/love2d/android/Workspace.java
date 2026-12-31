@@ -107,7 +107,7 @@ public final class Workspace {
         return activeAccent;
     }
 
-    /** Tonal action surfaces used by the node editor and dialogs. */
+    /** Tonal action surfaces used by dialogs and sheets. */
     static int actionBackground(int accentColor) {
         return CodeLoveAccent.actionBackground(isLightTheme(), accentColor);
     }
@@ -241,6 +241,10 @@ public final class Workspace {
     private OverlayUi ui;
     private SharedPreferences prefs;
     private CodeEditor editor;
+    /** v1.12.0: crash-safe journal of unsaved tabs (recovery after a kill). */
+    private EditorDraftStore editorDrafts;
+    /** One recovery prompt per project key and session. */
+    private String draftRecoveryOfferedKey;
     private View editorView;
     private View drawerScrim;
     private android.widget.FrameLayout splitDivider;
@@ -275,8 +279,6 @@ public final class Workspace {
     private LinearLayout headerSaveButton;
     private LinearLayout headerCancelButton;
     private FindReplaceWindow findReplace;
-    private ProjectStorage nodeProjectStorage;
-    private String nodeProjectStorageKey;
     private WorkspaceIconView saveCancelIcon;
     private LinearLayout projectNotice;
     private LinearLayout treeBox;
@@ -401,50 +403,60 @@ public final class Workspace {
         updatePlayButton();
         renderTree();
         queueRuntimePreparation();
+        offerDraftRecovery();
     }
 
-    /** Project storage for the node editor, cached per project identity. */
-    private ProjectStorage nodeProjectStorage() {
-        DirectSafStorage saf = activeSafStorage;
-        if (saf == null) return localNodeProjectStorage();
-        String key = saf.treeUri() + "#" + saf.rootDocumentId();
-        if (nodeProjectStorage != null && key.equals(nodeProjectStorageKey)) {
-            return nodeProjectStorage;
+    /** Identity of the open project for the draft journal (SAF tree or local path). */
+    private String editorProjectKey() {
+        if (activeSafStorage != null) {
+            return activeSafStorage.treeUri() + "#" + activeSafStorage.rootDocumentId();
         }
-        try {
-            nodeProjectStorage = new ProjectStorage(activity,
-                saf.treeUri(), saf.rootDocumentId(), saf.getDisplayName());
-            nodeProjectStorageKey = key;
-            return nodeProjectStorage;
-        } catch (RuntimeException error) {
-            return null;
-        }
+        return activeProject == null ? null : "local:" + activeProject.getAbsolutePath();
     }
 
-    /** Local projects (gamesDir) get a storage rooted at the project folder. */
-    private ProjectStorage localNodeProjectStorage() {
-        File local = activeProject;
-        if (local == null || !local.isDirectory()) return null;
-        String key = "local:" + local.getAbsolutePath();
-        if (nodeProjectStorage != null && key.equals(nodeProjectStorageKey)) {
-            return nodeProjectStorage;
-        }
-        try {
-            ProjectStorage storage = ProjectStorage.local(activity, local);
-            nodeProjectStorage = storage;
-            nodeProjectStorageKey = key;
-            return storage;
-        } catch (IOException | RuntimeException error) {
-            return null;
-        }
-    }
-
-    /** Switches the editor between the plain text and the node editor. */
-    private void applyEditorMode(int mode) {
-        boolean wantNodes = mode == CodeEditor.MODE_NODES;
-        if (editor.isNodeMode() != wantNodes) editor.toggleNodeMode();
-        editor.setActiveMode(editor.isNodeMode()
-            ? CodeEditor.MODE_NODES : CodeEditor.MODE_CODE);
+    /**
+     * v1.12.0: after a crash or an out-of-memory kill the draft journal may
+     * hold text the user never saved. Ask once per project: recover every
+     * draft as a dirty tab, or discard them all.
+     */
+    private void offerDraftRecovery() {
+        final String key = editorProjectKey();
+        final EditorDraftStore drafts = editorDrafts;
+        if (key == null || drafts == null || editor == null || disposed) return;
+        if (key.equals(draftRecoveryOfferedKey)) return;
+        draftRecoveryOfferedKey = key;
+        RUNTIME_QUEUE.execute(() -> {
+            final List<EditorDraftStore.Draft> found = drafts.list(key);
+            if (found.isEmpty()) return;
+            activity.runOnUiThread(() -> {
+                if (disposed || currentInstance != this || editor == null) return;
+                if (!key.equals(editorProjectKey())) return;
+                // Only drafts whose file still exists can be restored.
+                List<EditorDraftStore.Draft> usable = new ArrayList<>();
+                for (EditorDraftStore.Draft draft : found) {
+                    File target = new File(draft.path);
+                    if (target.isFile()) usable.add(draft);
+                }
+                if (usable.isEmpty()) {
+                    drafts.clearAll(key);
+                    return;
+                }
+                String name = new File(usable.get(0).path).getName();
+                String detail = usable.size() == 1
+                    ? activity.getString(R.string.cl_draft_recover_one, name)
+                    : activity.getString(R.string.cl_draft_recover_many, usable.size(), name);
+                CodeLoveModal.choose(activity,
+                    activity.getString(R.string.cl_draft_recover_title), detail,
+                    activity.getString(R.string.cl_draft_recover), () -> {
+                        for (EditorDraftStore.Draft draft : usable) {
+                            editor.recoverDraft(new File(draft.path), draft.text);
+                        }
+                        editor.appendLog("[recovery] restored " + usable.size()
+                            + " unsaved file(s) from the last session", Workspace.SHEET_GOLD);
+                    },
+                    activity.getString(R.string.cl_draft_discard), () -> drafts.clearAll(key));
+            });
+        });
     }
 
     /** Project-wide text search (console: grep <text>). */
@@ -909,6 +921,7 @@ public final class Workspace {
         bindLanguage(() -> setButtonHint(headerCancelButton, activity.getString(R.string.cl_cancel)));
         headerCancelButton.setOnClickListener(v -> editor.close());
 
+        editorDrafts = new EditorDraftStore(activity);
         editor = new CodeEditor(activity, ui, new CodeEditor.Listener() {
             @Override
             public void onEdited() {
@@ -918,6 +931,18 @@ public final class Workspace {
             @Override
             public void onSaved(File file) {
                 onFileSaved(file);
+            }
+
+            @Override
+            public void onDraftIdle(File file, String text) {
+                String key = editorProjectKey();
+                if (key != null) editorDrafts.save(key, file, text);
+            }
+
+            @Override
+            public void onDraftCleared(File file) {
+                String key = editorProjectKey();
+                if (key != null) editorDrafts.clear(key, file);
             }
 
             @Override
@@ -1022,12 +1047,8 @@ public final class Workspace {
         // all four at the top of the editor (save no longer in the footer).
         editor.addHeaderControl(headerSaveButton, 42, 0);
         editor.addHeaderControl(headerPlayButton, 42, 8);
-        // Modes + find/replace live in the editor's adaptive tools row.
+        // Find/replace live in the editor's adaptive tools row.
         editor.setTools(new CodeEditor.Tools() {
-            @Override public void onMode(int mode) {
-                applyEditorMode(mode);
-            }
-
             @Override public void onSearch() {
                 editor.toggleFindBar();
             }
@@ -1040,8 +1061,6 @@ public final class Workspace {
             }
         });
         editor.addHeaderControl(headerCancelButton, 42, 8);
-        // The node editor reads and writes through its own project storage.
-        editor.setNodeStorageSource(this::nodeProjectStorage);
         // The extra-keys row's "run" key mirrors the header RUN button.
         editor.setRunAction(this::togglePlayback);
         editorView = editor.getView();
@@ -1365,7 +1384,7 @@ public final class Workspace {
                 PhysicsFixtureEditor.show(activity, new PhysicsFixtureEditor.Sink() {
                     @Override public boolean canInsert() {
                         File open = editor.getFile();
-                        return open != null && !editor.isNodeMode()
+                        return open != null
                             && open.getName().toLowerCase(Locale.ROOT).endsWith(".lua");
                     }
                     @Override public void insert(String lua) {
@@ -3075,8 +3094,6 @@ public final class Workspace {
         actions.add(() -> newFile(folder));
         labels.add(activity.getString(R.string.cl_add_folder_in, folder.getName()));
         actions.add(() -> newFolder(folder));
-        labels.add(activity.getString(R.string.cl_add_node_diagram_in, folder.getName()));
-        actions.add(() -> newNodeDiagram(folder));
         labels.add(activity.getString(R.string.cl_add_more));
         actions.add(this::showMoreAddMenu);
         ui.showMenu(anchor, labels, actions);
@@ -3400,8 +3417,6 @@ public final class Workspace {
             actions.add(() -> newFile(file));
             labels.add(activity.getString(R.string.cl_add_folder_here));
             actions.add(() -> newFolder(file));
-            labels.add(activity.getString(R.string.cl_add_node_diagram_here));
-            actions.add(() -> newNodeDiagram(file));
             // Folder management: jump the workspace root into this folder so
             // the tree starts here without re-walking the SAF chain each time.
             if (!externalProjectRoot && activeProject != null && isInside(file, activeProject)) {
@@ -3684,47 +3699,6 @@ public final class Workspace {
             });
     }
 
-    /**
-     * v1.9.0: a visual script in one step — an empty .lua plus its diagram,
-     * opened straight on the node canvas (which seeds the starter flow).
-     */
-    private void newNodeDiagram(final File folder) {
-        ui.askText(activity.getString(R.string.cl_add_node_diagram_in, folder.getName()),
-            "", activity.getString(R.string.cl_create),
-            text -> {
-                String name = FileOps.withDefaultExtension(text);
-                if (activeSafStorage != null && activeSafStorage.contains(folder)) {
-                    return isSafeName(name) ? null : activity.getString(R.string.cl_invalid_file_name);
-                }
-                return FileOps.checkName(folder, name);
-            },
-            text -> {
-                String name = FileOps.withDefaultExtension(text);
-                File file;
-                if (activeSafStorage != null && activeSafStorage.contains(folder)) {
-                    try {
-                        file = activeSafStorage.createFile(folder, name).file;
-                    } catch (IOException e) {
-                        Log.w(TAG, "File operation failed", e);
-                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-                        return;
-                    }
-                } else {
-                    file = FileOps.createFile(folder, name);
-                }
-                if (file == null) {
-                    CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-                    return;
-                }
-                enterProjectOf(file);
-                expanded.add(folder.getAbsolutePath());
-                renderTree();
-                openInEditor(file);
-                // Land on the canvas, not in an empty text tab.
-                editor.openNodeMode();
-            });
-    }
-
     // ---------------------------------------------------------- new game project
 
     /** Set when "New game project" needs a parent folder picked through SAF first. */
@@ -3753,8 +3727,7 @@ public final class Workspace {
                 return translatedNameError(FileOps.checkName(target, name));
             },
             text -> {
-                // v1.11.0: one bundled template (Blank game); the Node Academy
-                // sample project was removed to keep the app small.
+                // One bundled template (Blank game) keeps the app small.
                 scaffoldProject(target, text.trim(), HorizonsTemplates.TEMPLATE_IDS[0]);
             });
     }
@@ -3787,12 +3760,7 @@ public final class Workspace {
                 workspaceParentChain.add(activeProject);
                 selectProjectInternal(folder, activeSafStorage);
                 File main = childFile(folder, "main.lua");
-                if (main != null) {
-                    openInEditor(main);
-                    if (editor != null && ("node-academy".equals(templateId) || "blank".equals(templateId))) {
-                        editor.openNodeMode();
-                    }
-                }
+                if (main != null) openInEditor(main);
                 CodeLoveNotice.success(activity, R.string.cl_project_created);
             });
         }, "CodeLove-NewProject").start();
@@ -4329,6 +4297,7 @@ public final class Workspace {
         updatePlayButton();
         renderTree();
         saveState();
+        offerDraftRecovery();
     }
 
     /** Nunca gravar arquivos indiretamente ao executar ou reiniciar o jogo. */
@@ -4419,15 +4388,6 @@ public final class Workspace {
         if (activeProject == null) {
             toast(activity.getString(R.string.cl_select_project_hint));
             return;
-        }
-        // v1.11.1: a dirty node diagram is saved before the preview starts, so
-        // Run always plays what is on the canvas, never the last saved edit.
-        if (editor != null) {
-            try {
-                editor.flushActiveDiagram();
-            } catch (RuntimeException error) {
-                Log.w(TAG, "Diagram auto-save on run failed", error);
-            }
         }
         if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
         if (activeSafStorage != null) {

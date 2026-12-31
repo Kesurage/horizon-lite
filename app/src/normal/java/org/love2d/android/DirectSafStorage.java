@@ -93,7 +93,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return displayName;
     }
 
-    /** Project identity, reused by the node editor's own storage view. */
+    /** Project identity (SAF tree Uri). */
     android.net.Uri treeUri() {
         return treeUri;
     }
@@ -270,8 +270,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
      *  change) and each miss was a ContentResolver query. A 750 ms mirror
      *  amortises those bursts. Mutations through this storage drop the whole
      *  cache immediately; entries also expire so writes made through OTHER
-     *  handles of the same tree (the node editor's project storage) show up
-     *  on their own within a moment. */
+     *  handles of the same tree show up on their own within a moment. */
     private static final long LIST_CACHE_MS = 750;
 
     private static final class CachedList {

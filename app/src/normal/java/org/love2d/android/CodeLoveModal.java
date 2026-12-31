@@ -359,7 +359,7 @@ final class CodeLoveModal {
         });
     }
 
-    /** Themed checkbox row with the CodeLove check mark (node editor options). */
+    /** Themed checkbox row with the CodeLove check mark. */
     static CheckBox checkboxRow(Activity activity, LinearLayout body, int label,
                                 boolean enabled) {
         return checkboxRow(activity, body, activity.getString(label), enabled, null);

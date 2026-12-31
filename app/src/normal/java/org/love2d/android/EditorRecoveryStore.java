@@ -15,7 +15,6 @@ final class EditorRecoveryStore {
     static final String DIRECTORY = "codelove-editor-recovery";
     static final int DRAFT = 1;
     static final int SAVE = 2;
-    static final int NODE_SAVE = 3;
     static final int MAX_BYTES = 512 * 1024;
     private static final int MAGIC = 0x434C5231; // CLR1
     // Queued work holds a key, not a copy of every obsolete text revision.
@@ -57,28 +56,10 @@ final class EditorRecoveryStore {
     static final class Record {
         final Target target;
         final byte[] before, after;
-        final Target companion;
-        final byte[] companionBefore, companionAfter;
         Record(Target target, byte[] before, byte[] after) {
-            this(target, before, after, null, null, null);
-        }
-        Record(Target target, byte[] before, byte[] after, Target companion,
-               byte[] companionBefore, byte[] companionAfter) {
             this.target = target;
             this.before = before;
             this.after = after;
-            this.companion = companion;
-            this.companionBefore = companionBefore;
-            this.companionAfter = companionAfter;
-        }
-
-        boolean matchesIntendedPair(byte[] source, byte[] metadata) {
-            return companion != null && Arrays.equals(after, source) && Arrays.equals(companionAfter, metadata);
-        }
-
-        boolean matchesCompanionContents(byte[] observed) {
-            return companion != null && (Arrays.equals(companionBefore, observed)
-                    || Arrays.equals(companionAfter, observed));
         }
 
         /** A completed or untouched save needs no manual repair. */
@@ -91,11 +72,11 @@ final class EditorRecoveryStore {
     EditorRecoveryStore(File directory) { this.directory = directory; }
 
     private File file(int kind, Target target) {
-        if (kind != DRAFT && kind != SAVE && kind != NODE_SAVE) throw new IllegalArgumentException("Unknown recovery type");
+        if (kind != DRAFT && kind != SAVE) throw new IllegalArgumentException("Unknown recovery type");
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(
                     (target.project + "\u0000" + target.document).getBytes(StandardCharsets.UTF_8));
-            StringBuilder name = new StringBuilder(kind == DRAFT ? "draft-" : kind == SAVE ? "save-" : "node-save-");
+            StringBuilder name = new StringBuilder(kind == DRAFT ? "draft-" : "save-");
             for (byte b : hash) {
                 name.append(Character.forDigit((b >>> 4) & 15, 16));
                 name.append(Character.forDigit(b & 15, 16));
@@ -114,13 +95,7 @@ final class EditorRecoveryStore {
                 Target stored = header(in, kind);
                 if (!target.sameDocument(stored)) throw new IOException("Recovery identity mismatch");
                 byte[] before = readBytes(in), after = readBytes(in);
-                Record record;
-                if (kind == NODE_SAVE) {
-                    Target companion = new Target(in.readUTF(), in.readUTF(), in.readUTF());
-                    if (!stored.project.equals(companion.project) || stored.sameDocument(companion))
-                        throw new IOException("Invalid companion identity");
-                    record = new Record(stored, before, after, companion, readBytes(in), readBytes(in));
-                } else record = new Record(stored, before, after);
+                Record record = new Record(stored, before, after);
                 if (in.read() != -1) throw new IOException("Trailing recovery data");
                 return record;
             }
@@ -131,13 +106,6 @@ final class EditorRecoveryStore {
         synchronized (EditorRecoveryStore.class) {
             if (record.before.length > MAX_BYTES || record.after.length > MAX_BYTES)
                 throw new IOException("Recovery text exceeds editor limit");
-            if (kind == NODE_SAVE && (record.companion == null || record.companionBefore == null
-                    || record.companionAfter == null || !record.target.project.equals(record.companion.project)
-                    || record.target.sameDocument(record.companion)
-                    || record.companionBefore.length > MAX_BYTES || record.companionAfter.length > MAX_BYTES))
-                throw new IOException("Invalid paired recovery record");
-            if (kind != NODE_SAVE && record.companion != null)
-                throw new IOException("Unexpected paired recovery record");
             if (!directory.isDirectory() && !directory.mkdirs())
                 throw new IOException("Cannot create private recovery directory");
             File destination = file(kind, record.target);
@@ -154,15 +122,6 @@ final class EditorRecoveryStore {
                     out.write(record.before);
                     out.writeInt(record.after.length);
                     out.write(record.after);
-                    if (kind == NODE_SAVE) {
-                        out.writeUTF(record.companion.project);
-                        out.writeUTF(record.companion.document);
-                        out.writeUTF(record.companion.path);
-                        out.writeInt(record.companionBefore.length);
-                        out.write(record.companionBefore);
-                        out.writeInt(record.companionAfter.length);
-                        out.write(record.companionAfter);
-                    }
                     out.flush();
                     stream.getFD().sync();
                 }
@@ -182,10 +141,6 @@ final class EditorRecoveryStore {
     }
 
     void discardDetachedRecord(int kind, Record expected) throws IOException {
-        if (kind == NODE_SAVE) {
-            discardNodeSave(expected);
-            return;
-        }
         synchronized (EditorRecoveryStore.class) {
             Record current = load(kind, expected.target);
             if (current == null || !current.target.path.equals(expected.target.path)
@@ -194,41 +149,6 @@ final class EditorRecoveryStore {
                 throw new IOException("Recovery record changed; review it again");
             if (kind == DRAFT) clearDraft(expected.target);
             else delete(kind, expected.target);
-        }
-    }
-
-    /** Explicitly abandon only the reviewed pair and records for its exact transitions.
-     * This method works entirely in private recovery storage, not on SAF files.
-     */
-    void discardNodeSave(Record expected) throws IOException {
-        synchronized (EditorRecoveryStore.class) {
-            Record pair = load(NODE_SAVE, expected.target);
-            if (pair == null || expected.companion == null
-                    || !pair.target.path.equals(expected.target.path)
-                    || !pair.companion.sameDocument(expected.companion)
-                    || !pair.companion.path.equals(expected.companion.path)
-                    || !Arrays.equals(pair.before, expected.before)
-                    || !Arrays.equals(pair.after, expected.after)
-                    || !Arrays.equals(pair.companionBefore, expected.companionBefore)
-                    || !Arrays.equals(pair.companionAfter, expected.companionAfter))
-                throw new IOException("Paired recovery changed; review it again");
-
-            discardPairTransitions(pair.target, pair.before, pair.after);
-            discardPairTransitions(pair.companion, pair.companionBefore, pair.companionAfter);
-            // Keep the durable pair until all associated cleanup has succeeded.
-            delete(NODE_SAVE, pair.target);
-        }
-    }
-
-    private void discardPairTransitions(Target target, byte[] before, byte[] after) throws IOException {
-        for (int kind : new int[]{SAVE, DRAFT}) {
-            Record record = load(kind, target);
-            if (record == null || !record.target.path.equals(target.path)) continue;
-            if ((Arrays.equals(record.before, before) && Arrays.equals(record.after, after))
-                    || (Arrays.equals(record.before, after) && Arrays.equals(record.after, before))) {
-                if (kind == DRAFT) clearDraft(target);
-                else delete(kind, target);
-            }
         }
     }
 
@@ -242,18 +162,6 @@ final class EditorRecoveryStore {
         return pendingTargets(project, false);
     }
 
-    List<Target> pendingNodeTargets(String project) throws IOException {
-        return pendingNodeTargets(project, false);
-    }
-
-    List<Target> pendingTargets(String project, boolean includeLocalHistory) throws IOException {
-        return pendingTargets(project, 0, includeLocalHistory);
-    }
-
-    List<Target> pendingNodeTargets(String project, boolean includeLocalHistory) throws IOException {
-        return pendingTargets(project, NODE_SAVE, includeLocalHistory);
-    }
-
     /** A local folder path groups earlier mount identities for review only.
      * Loading or applying a recovery record still requires its exact recorded identity.
      */
@@ -265,18 +173,7 @@ final class EditorRecoveryStore {
         return a > 0 && a == b && selected.regionMatches(0, recorded, 0, a + 1);
     }
 
-    boolean isPendingNodeCompanion(Target target) throws IOException {
-        synchronized (EditorRecoveryStore.class) {
-            for (Target source : pendingNodeTargets(target.project)) {
-                Record pair = load(NODE_SAVE, source);
-                if (pair != null && (target.sameDocument(pair.companion)
-                        || target.path.equals(pair.companion.path))) return true;
-            }
-            return false;
-        }
-    }
-
-    private List<Target> pendingTargets(String project, int onlyKind, boolean includeLocalHistory) throws IOException {
+    private List<Target> pendingTargets(String project, boolean includeLocalHistory) throws IOException {
         synchronized (EditorRecoveryStore.class) {
             LinkedHashMap<String, Target> result = new LinkedHashMap<>();
             File[] files = directory.listFiles();
@@ -290,9 +187,8 @@ final class EditorRecoveryStore {
                         source.delete();
                     continue;
                 }
-                int kind = name.startsWith("draft-") ? DRAFT : name.startsWith("save-") ? SAVE
-                        : name.startsWith("node-save-") ? NODE_SAVE : 0;
-                if (kind == 0 || !name.endsWith(".bin") || (onlyKind != 0 && kind != onlyKind)) continue;
+                int kind = name.startsWith("draft-") ? DRAFT : name.startsWith("save-") ? SAVE : 0;
+                if (kind == 0 || !name.endsWith(".bin")) continue;
                 try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(source)))) {
                     Target target = header(in, kind);
                     if (sameProjectScope(project, target.project, includeLocalHistory) && file(kind, target).equals(source)) {

@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Project filesystem, recovery journals, Node companions and runtime snapshots.
+ * Project filesystem, recovery journals and runtime snapshots.
  * All document I/O is delegated to ProjectFileAccess; no workspace copy is created.
  */
 final class ProjectStorage implements CodeEditor.Storage {
@@ -132,7 +132,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         return value != null && value;
     }
 
-    /** Project root this storage owns; node-entry dialogs create starter files here. */
+    /** Project root this storage owns. */
     synchronized File root() {
         return projectRoot;
     }
@@ -223,10 +223,6 @@ final class ProjectStorage implements CodeEditor.Storage {
         return recovery.pendingTargets(recoveryProject(), isLocal());
     }
 
-    private List<EditorRecoveryStore.Target> pendingNodeTargets() throws IOException {
-        return recovery.pendingNodeTargets(recoveryProject(), isLocal());
-    }
-
     synchronized EditorRecoveryStore.Target recoveryTarget(File file) throws IOException {
         if (!contains(file) || file.equals(projectRoot)) throw new IOException("Invalid recovery document");
         return new EditorRecoveryStore.Target(recoveryProject(), requireDocumentId(file),
@@ -307,10 +303,6 @@ final class ProjectStorage implements CodeEditor.Storage {
      * This exception is only used by Play/export to display the recorded path.
      */
     synchronized void requireNoPendingProjectSaves() throws IOException {
-        for (EditorRecoveryStore.Target target : pendingNodeTargets()) {
-            EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
-            if (pair != null) throw new InterruptedSaveException(pair, null);
-        }
         if (isLocal()) {
             for (EditorRecoveryStore.Target target : pendingRecoveryTargets()) {
                 EditorRecoveryStore.Record saved = recovery.load(EditorRecoveryStore.SAVE, target);
@@ -323,117 +315,6 @@ final class ProjectStorage implements CodeEditor.Storage {
                 }
             }
         }
-    }
-
-    synchronized boolean hasPendingNodeSave(File source) throws IOException {
-        return recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, recoveryTarget(source))
-                || hasPendingNodeSaveInside(source);
-    }
-
-    /** A recorded source or companion path remains protected even if its ID changed. */
-    private boolean hasPendingNodeSaveInside(File file) throws IOException {
-        if (!contains(file)) return false;
-        for (EditorRecoveryStore.Target target : pendingNodeTargets()) {
-            EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
-            if (pair == null) continue;
-            if (containsPath(file, new File(projectRoot, pair.target.path))
-                    || containsPath(file, new File(projectRoot, pair.companion.path))) return true;
-        }
-        return false;
-    }
-
-    private static boolean containsPath(File ancestor, File child) {
-        return child.equals(ancestor)
-                || child.getAbsolutePath().startsWith(ancestor.getAbsolutePath() + File.separator);
-    }
-
-    /** Publish both document identities and both versions before either write. */
-    synchronized void prepareNodeSave(File source, EditorRecoveryStore.Target target, File sidecar,
-            String current, String previousMetadata, String nextSource, String nextMetadata) throws IOException {
-        EditorRecoveryStore.Target companion = recoveryTarget(sidecar);
-        if (!source.equals(resolveRecoveryTarget(target)) || !sidecar.equals(resolveRecoveryTarget(companion))
-                || !current.equals(readText(source, MAX_EDITOR_TEXT_BYTES))
-                || !previousMetadata.equals(readText(sidecar, MAX_EDITOR_TEXT_BYTES)))
-            throw new IOException("Node save pair changed");
-        byte[] before = EditorTextCodec.encode(current), after = EditorTextCodec.encode(nextSource);
-        byte[] oldGraph = EditorTextCodec.encode(previousMetadata), newGraph = EditorTextCodec.encode(nextMetadata);
-        EditorRecoveryStore.Record pending = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
-        if (pending != null) {
-            // A retry must complete the same transaction. Never replace its original recovery data.
-            if (!companion.sameDocument(pending.companion) || !pending.matchesSavedContents(before)
-                    || !pending.matchesCompanionContents(oldGraph) || !Arrays.equals(after, pending.after)
-                    || !Arrays.equals(newGraph, pending.companionAfter))
-                throw new IOException("Resolve the pending diagram save first");
-            return;
-        }
-        if (hasPendingNodeSaveInside(source) || hasPendingNodeSaveInside(sidecar)
-                || NodeGraphStore.obsoleteForSource(previousMetadata, current)
-                || NodeGraphStore.obsoleteForSource(nextMetadata, nextSource))
-            throw new IOException("Invalid Node save pair");
-        recovery.write(EditorRecoveryStore.NODE_SAVE, new EditorRecoveryStore.Record(target, before, after,
-                companion, oldGraph, newGraph));
-    }
-
-    /** Only remove the pair journal after both actual documents match the chosen state. */
-    synchronized void finishNodeSave(EditorRecoveryStore.Target target, boolean intended) throws IOException {
-        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
-        if (pair == null) throw new IOException("Missing Node save journal");
-        File source = resolveRecoveryTarget(pair.target);
-        File sidecar = resolveRecoveryTarget(pair.companion);
-        String current = readText(source, MAX_EDITOR_TEXT_BYTES);
-        String graph = readText(sidecar, MAX_EDITOR_TEXT_BYTES);
-        if (current == null || graph == null
-                || !Arrays.equals(EditorTextCodec.encode(current), intended ? pair.after : pair.before)
-                || !Arrays.equals(EditorTextCodec.encode(graph), intended ? pair.companionAfter : pair.companionBefore))
-            throw new IOException("Node save pair is not fully persisted");
-        clearPairDraft(pair.target, pair.before, pair.after);
-        clearPairDraft(pair.companion, pair.companionBefore, pair.companionAfter);
-        recovery.delete(EditorRecoveryStore.NODE_SAVE, target);
-    }
-
-    private void clearPairDraft(EditorRecoveryStore.Target target, byte[] before, byte[] after) throws IOException {
-        EditorRecoveryStore.Record draft = recovery.load(EditorRecoveryStore.DRAFT, target);
-        if (draft != null && ((Arrays.equals(draft.before, before) && Arrays.equals(draft.after, after))
-                || (Arrays.equals(draft.before, after) && Arrays.equals(draft.after, before))))
-            recovery.clearDraft(target);
-    }
-
-    /** A retry can complete only the exact pair already confirmed by the user. */
-    synchronized boolean completePendingNodeSave(EditorRecoveryStore.Target target,
-            String source, String metadata) throws IOException {
-        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
-        if (pair == null) return false;
-        if (!pair.matchesIntendedPair(EditorTextCodec.encode(source), EditorTextCodec.encode(metadata)))
-            throw new IOException("Resolve the pending diagram save before changing its contents");
-        resolveNodeSave(target, true);
-        return true;
-    }
-
-    /** Explicit recovery only; refuse any content outside the two recorded versions. */
-    synchronized void resolveNodeSave(EditorRecoveryStore.Target target, boolean intended) throws IOException {
-        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
-        if (pair == null) throw new IOException("Missing Node save journal");
-        File source = resolveRecoveryTarget(pair.target);
-        File sidecar = resolveRecoveryTarget(pair.companion);
-        if (!sidecar.equals(nodeMetadata(source, false, false)))
-            throw new IOException("Diagram path changed");
-        String current = readText(source, MAX_EDITOR_TEXT_BYTES);
-        String graph = readText(sidecar, MAX_EDITOR_TEXT_BYTES);
-        if (current == null || graph == null || !pair.matchesSavedContents(EditorTextCodec.encode(current))
-                || !pair.matchesCompanionContents(EditorTextCodec.encode(graph)))
-            throw new IOException("Diagram recovery found unrelated contents");
-        String desiredSource = EditorTextCodec.decode(intended ? pair.after : pair.before,
-                (intended ? pair.after : pair.before).length);
-        String desiredGraph = EditorTextCodec.decode(intended ? pair.companionAfter : pair.companionBefore,
-                (intended ? pair.companionAfter : pair.companionBefore).length);
-        if (!graph.equals(desiredGraph) && !writeTextChecked(sidecar, pair.companion, graph, desiredGraph))
-            throw new IOException("Cannot recover diagram");
-        if (!source.equals(resolveRecoveryTarget(pair.target))
-                || !sidecar.equals(resolveRecoveryTarget(pair.companion))
-                || !desiredGraph.equals(readText(sidecar, MAX_EDITOR_TEXT_BYTES))
-                || (!current.equals(desiredSource) && !writeTextChecked(source, pair.target, current, desiredSource)))
-            throw new IOException("Cannot recover Lua source");
-        finishNodeSave(target, intended);
     }
 
     static final class InterruptedSaveException extends IOException {
@@ -636,43 +517,6 @@ final class ProjectStorage implements CodeEditor.Storage {
         return created;
     }
 
-    /** A new visual Lua starts with a valid empty companion, never an existing source. */
-    synchronized Entry createNodeFile(File parent, String name) throws IOException {
-        validateName(name);
-        File source = new File(parent, name);
-        if (!isLua(source)) throw new IOException("Node source must be Lua");
-        for (Entry entry : list(parent))
-            if (name.equals(entry.name)) throw new IOException("Source already exists");
-        if (nodeMetadata(source, false, false) != null)
-            throw new IOException("Existing companion at new source path");
-        Entry created = createFile(parent, name);
-        boolean verified = false;
-        for (Entry entry : list(parent))
-            if (name.equals(entry.name) && !entry.directory
-                    && created.documentId.equals(entry.documentId)) verified = true;
-        if (!verified) throw new IOException("Provider changed source name");
-        EditorRecoveryStore.Target target = recoveryTarget(source);
-        if (!"".equals(readText(source, MAX_EDITOR_TEXT_BYTES)))
-            throw new IOException("New Lua is not empty");
-        try {
-            if (nodeMetadata(source, false, false) != null)
-                throw new IOException("Companion appeared during source creation");
-            File metadata = nodeMetadata(source, false, true);
-            if (metadata == null || !"".equals(readText(metadata, MAX_EDITOR_TEXT_BYTES))
-                    || !source.equals(resolveRecoveryTarget(target))
-                    || !"".equals(readText(source, MAX_EDITOR_TEXT_BYTES))
-                    || !writeText(metadata, NodeGraphStore.encode(new NodeGraph())))
-                throw new IOException("Cannot initialize diagram");
-            return created;
-        } catch (IOException | RuntimeException error) {
-            // Leave the actual Lua intact; clear only a verified empty companion.
-            // A pending interrupted save stays recoverable by the existing journal.
-            try { reconcileNodeMetadata(source, target, readText(source, MAX_EDITOR_TEXT_BYTES)); }
-            catch (IOException | RuntimeException cleanup) { error.addSuppressed(cleanup); }
-            throw error;
-        }
-    }
-
     synchronized Entry createDirectory(File parent, String name) throws IOException {
         validateName(name);
         Entry created = access.create(requireEntry(parent), name,
@@ -681,184 +525,10 @@ final class ProjectStorage implements CodeEditor.Storage {
         return created;
     }
 
-    /** Resolve a project-relative companion, never an app-private copy of it. */
-    synchronized File nodeMetadata(File source, boolean directory, boolean create) throws IOException {
-        if (!contains(source) || source.equals(projectRoot)) return null;
-        String path = source.getAbsolutePath().substring(projectRoot.getAbsolutePath().length() + 1);
-        String[] parts = path.split("/", -1);
-        if (parts.length == 0 || NodeGraphStore.DIRECTORY.equals(parts[0])) return null;
-        File folder = nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, create);
-        if (folder == null) return null;
-        for (int i = 0; i < parts.length; i++) {
-            validateName(parts[i]);
-            boolean last = i == parts.length - 1;
-            String name = last && !directory ? parts[i] + ".node" : parts[i];
-            folder = nodeChild(folder, name, !last || directory, create);
-            if (folder == null) return null;
-        }
-        return folder;
-    }
-
-    /** Read metadata without creating any project files. */
-    synchronized String readNodeMetadata(File source) throws IOException {
-        File metadata = nodeMetadata(source, false, false);
-        if (metadata == null) return null;
-        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
-        if (raw == null) throw new IOException("Unreadable diagram");
-        return raw.isEmpty() ? null : raw;
-    }
-
-
-    private boolean isLua(File source) {
-        return contains(source) && !source.equals(projectRoot)
-                && source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".lua");
-    }
-
     private void requireNoPendingRecovery(EditorRecoveryStore.Target target) throws IOException {
         if (target != null && (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
-                || recovery.hasRecord(EditorRecoveryStore.DRAFT, target)
-                || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)))
+                || recovery.hasRecord(EditorRecoveryStore.DRAFT, target)))
             throw new IOException("Pending editor recovery");
-    }
-
-    /** Delete the verified companion only; never delete the Lua. */
-    private void deleteObsoleteMetadata(File metadata, String expected) throws IOException {
-        EditorRecoveryStore.Target target = recoveryTarget(metadata);
-        if (hasPendingNodeSaveInside(metadata)) throw new IOException("Pending diagram recovery");
-        requireNoPendingRecovery(target);
-        if (!metadata.equals(resolveRecoveryTarget(target))
-                || !expected.equals(readText(metadata, MAX_EDITOR_TEXT_BYTES)))
-            throw new IOException("Diagram changed during reconciliation");
-        requireNoPendingRecovery(target);
-        if (!deleteDocument(metadata)) throw new IOException("Cannot remove obsolete diagram");
-        pruneNodeDirectories(metadata.getParentFile());
-    }
-
-    private void pruneNodeDirectories(File folder) throws IOException {
-        File metadataRoot = new File(projectRoot, NodeGraphStore.DIRECTORY);
-        while (folder != null && (folder.equals(metadataRoot)
-                || folder.getAbsolutePath().startsWith(metadataRoot.getAbsolutePath() + File.separator))) {
-            if (!list(folder).isEmpty()) return;
-            if (!deleteDocument(folder)) throw new IOException("Cannot remove empty Node metadata folder");
-            if (folder.equals(metadataRoot)) return;
-            folder = folder.getParentFile();
-        }
-    }
-
-    /** Reconcile an unedited Lua/diagram pair using actual project files. */
-    synchronized String reconcileNodeMetadata(File source, EditorRecoveryStore.Target target,
-            String current) throws IOException {
-        if (!isLua(source) || current == null || target == null) return readNodeMetadata(source);
-        if (hasPendingNodeSave(source))
-            throw new IOException("Pending diagram save recovery");
-        File metadata = nodeMetadata(source, false, false);
-        if (metadata == null) return null;
-        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
-        if (raw == null) throw new IOException("Unreadable diagram");
-        if (!raw.isEmpty() && !NodeGraphStore.obsoleteForSource(raw, current)) return raw;
-        if (!source.equals(resolveRecoveryTarget(target))
-                || !current.equals(readText(source, MAX_EDITOR_TEXT_BYTES)))
-            throw new IOException("Lua changed during diagram reconciliation");
-        requireNoPendingRecovery(target);
-        deleteObsoleteMetadata(metadata, raw);
-        return null;
-    }
-
-    /**
-     * v1.11.0 "Unlock as Lua": the user keeps the current Lua text and drops its
-     * diagram, so the file becomes an ordinary, hand-editable script.
-     */
-    synchronized void detachNodeMetadata(File source) throws IOException {
-        if (!isLua(source)) return;
-        File metadata = nodeMetadata(source, false, false);
-        if (metadata == null) return;
-        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
-        if (raw == null) throw new IOException("Unreadable diagram");
-        deleteObsoleteMetadata(metadata, raw);
-    }
-
-    /** A missing path must be confirmed by the provider, not inferred from a read error. */
-    synchronized void removeMissingNodeMetadata(File source, EditorRecoveryStore.Target target)
-            throws IOException {
-        // A missing local path may be an external move, including outside this project.
-        // Only an explicit explorer deletion is allowed to remove its companion.
-        if (isLocal() || !isLua(source)) return;
-        File resolved = resolveOpenDocument(source);
-        if (resolved != null && isFile(resolved)) return;
-        // A missing or renamed ancestor is ambiguous: preserve its companions.
-        // The explicit in-app delete path already handles confirmed folder deletion.
-        File parent = source.getParentFile();
-        if (!parent.equals(projectRoot) && !parent.equals(resolveOpenDocument(parent))) return;
-        requireNoPendingRecovery(target);
-        File metadata = nodeMetadata(source, false, false);
-        if (metadata == null) return;
-        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
-        if (raw == null) throw new IOException("Unreadable diagram");
-        deleteObsoleteMetadata(metadata, raw);
-    }
-
-    /** Follow renames/moves recognized by the ordinary editor's document identity. */
-    synchronized void reconcileMovedNodeMetadata(File oldSource, File source,
-            EditorRecoveryStore.Target oldTarget, EditorRecoveryStore.Target target, String current)
-            throws IOException {
-        if (!isLua(oldSource) || oldSource.equals(source) || oldTarget == null
-                || !oldTarget.sameDocument(target) || current == null) return;
-        File metadata = nodeMetadata(oldSource, false, false);
-        if (metadata == null) return;
-        requireNoPendingRecovery(oldTarget);
-        requireNoPendingRecovery(recoveryTarget(metadata));
-        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
-        if (raw == null || !source.equals(resolveRecoveryTarget(target))
-                || !current.equals(readText(source, MAX_EDITOR_TEXT_BYTES)))
-            throw new IOException("Source or diagram unavailable during rename");
-        if (!isLua(source) || raw.isEmpty() || NodeGraphStore.obsoleteForSource(raw, current)) {
-            // A reused local inode or a moved-and-edited source is not proof that the
-            // previous companion can be deleted. Keep it at its original metadata path.
-            if (!isLocal()) deleteObsoleteMetadata(metadata, raw);
-            return;
-        }
-        // Do not overwrite a separately existing companion at the destination.
-        String destination = reconcileNodeMetadata(source, target, current);
-        if (destination != null) {
-            if (raw.equals(destination)) deleteObsoleteMetadata(metadata, raw);
-            else throw new IOException("Different matching diagram already exists at destination");
-            return;
-        }
-        File parent = source.getParentFile().equals(projectRoot)
-                ? nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, true)
-                : nodeMetadata(source.getParentFile(), true, true);
-        if (parent == null) throw new IOException("Cannot prepare diagram destination");
-        File oldParent = metadata.getParentFile();
-        File moved = oldParent.equals(parent) ? metadata : moveDocument(metadata, parent);
-        String name = source.getName() + ".node";
-        try {
-            if (!name.equals(moved.getName())) renameDocument(moved, name);
-        } catch (IOException | RuntimeException error) {
-            if (!oldParent.equals(parent)) try { moveDocument(moved, oldParent); }
-            catch (IOException | RuntimeException rollback) { error.addSuppressed(rollback); }
-            throw error;
-        }
-        if (!oldParent.equals(parent)) pruneNodeDirectories(oldParent);
-    }
-
-    /** Read-only, per-directory indicator lookup. Never creates or decodes diagrams. */
-    synchronized java.util.Set<String> nodeDiagramNames(File sourceDirectory) {
-        java.util.Set<String> names = new java.util.HashSet<>();
-        if (!contains(sourceDirectory)) return names;
-        try {
-            File folder = sourceDirectory.equals(projectRoot)
-                    ? nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, false)
-                    : nodeMetadata(sourceDirectory, true, false);
-            if (folder == null) return names;
-            for (Entry entry : list(folder)) {
-                if (entry.directory || entry.size == 0 || !entry.name.endsWith(".node")) continue;
-                String sourceName = entry.name.substring(0, entry.name.length() - ".node".length());
-                if (sourceName.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) names.add(sourceName);
-            }
-        } catch (IOException | RuntimeException error) {
-            android.util.Log.w("CodeLove", "Cannot inspect Node diagram indicators", error);
-        }
-        return names;
     }
 
     synchronized void verifyMoveDestination(File parent, String name) throws IOException {
@@ -871,55 +541,12 @@ final class ProjectStorage implements CodeEditor.Storage {
             if (entry.name.equals(name)) throw new IOException("Destination already contains item");
     }
 
-    private File nodeChild(File parent, String name, boolean directory, boolean create) throws IOException {
-        if (isLocal() && !create) {
-            Entry item = ((LocalProjectFileAccess) access).lookupChild(requireEntry(parent), name);
-            if (item == null) return null;
-            if (item.directory != directory) throw new IOException("Conflicting Node metadata: " + name);
-            String cached = idByPath.get(item.file.getAbsolutePath());
-            if (cached != null && !item.documentId.equals(cached)) forgetRecursive(item.file);
-            remember(item.file, item.uri, item.documentId, directory);
-            return item.file;
-        }
-        Entry found = null;
-        for (Entry entry : list(parent)) {
-            if (!name.equals(entry.name)) continue;
-            if (found != null || entry.directory != directory) throw new IOException("Conflicting Node metadata: " + name);
-            found = entry;
-        }
-        if (found != null) return found.file;
-        if (!create) return null;
-        Entry made = directory ? createDirectory(parent, name) : createFile(parent, name);
-        for (Entry entry : list(parent))
-            if (name.equals(entry.name) && entry.directory == directory && made.documentId.equals(entry.documentId))
-                return entry.file;
-        throw new IOException("Provider changed Node metadata name");
-    }
-
     synchronized boolean delete(File file) {
         return delete(file, null);
     }
 
     synchronized boolean delete(File file, Runnable onMetadataCleanupFailed) {
-        File metadata = null;
-        try {
-            if (hasPendingNodeSaveInside(file)) throw new IOException("Pending diagram recovery");
-            metadata = nodeMetadata(file, isDirectory(file), false);
-        } catch (IOException | RuntimeException error) {
-            android.util.Log.w("CodeLove", "Cannot inspect Node metadata before delete", error);
-            return false;
-        }
-        if (!deleteDocument(file)) return false;
-        if (metadata != null) {
-            try {
-                if (!deleteDocument(metadata)) throw new IOException("Cannot remove associated diagram");
-                pruneNodeDirectories(metadata.getParentFile());
-            } catch (IOException | RuntimeException error) {
-                android.util.Log.w("CodeLove", "Source deleted; metadata cleanup failed", error);
-                if (onMetadataCleanupFailed != null) onMetadataCleanupFailed.run();
-            }
-        }
-        return true;
+        return deleteDocument(file);
     }
 
     private boolean deleteDocument(File file) {
@@ -938,25 +565,7 @@ final class ProjectStorage implements CodeEditor.Storage {
 
     synchronized File rename(File target, String newName) throws IOException {
         validateName(newName);
-        if (hasPendingNodeSaveInside(target)) throw new IOException("Pending diagram recovery");
-        boolean directory = isDirectory(target);
-        File metadata = nodeMetadata(target, directory, false);
-        if (metadata == null) return renameDocument(target, newName);
-        File destination = new File(target.getParentFile(), newName);
-        if (nodeMetadata(destination, directory, false) != null)
-            throw new IOException("Destination already has Node metadata");
-        String oldName = metadata.getName();
-        File renamed = renameDocument(metadata, directory ? newName : newName + ".node");
-        try {
-            return renameDocument(target, newName);
-        } catch (IOException | RuntimeException error) {
-            try { renameDocument(renamed, oldName); }
-            catch (IOException | RuntimeException rollback) {
-                error.addSuppressed(rollback);
-                android.util.Log.e("CodeLove", "Could not restore renamed Node metadata", rollback);
-            }
-            throw error;
-        }
+        return renameDocument(target, newName);
     }
 
     private File renameDocument(File target, String newName) throws IOException {
@@ -968,29 +577,7 @@ final class ProjectStorage implements CodeEditor.Storage {
     }
 
     synchronized File move(File target, File destination) throws IOException {
-        if (hasPendingNodeSaveInside(target)) throw new IOException("Pending diagram recovery");
-        boolean directory = isDirectory(target);
-        File metadata = nodeMetadata(target, directory, false);
-        if (metadata == null) return moveDocument(target, destination);
-        File targetAtDestination = new File(destination, target.getName());
-        if (nodeMetadata(targetAtDestination, directory, false) != null)
-            throw new IOException("Destination already has Node metadata");
-        File metadataParent = destination.equals(projectRoot)
-                ? nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, true)
-                : nodeMetadata(destination, true, true);
-        if (metadataParent == null) throw new IOException("Cannot prepare diagram destination");
-        File oldParent = metadata.getParentFile();
-        File moved = moveDocument(metadata, metadataParent);
-        try {
-            return moveDocument(target, destination);
-        } catch (IOException | RuntimeException error) {
-            try { moveDocument(moved, oldParent); }
-            catch (IOException | RuntimeException rollback) {
-                error.addSuppressed(rollback);
-                android.util.Log.e("CodeLove", "Could not restore moved Node metadata", rollback);
-            }
-            throw error;
-        }
+        return moveDocument(target, destination);
     }
 
     private File moveDocument(File target, File destination) throws IOException {
@@ -1006,34 +593,15 @@ final class ProjectStorage implements CodeEditor.Storage {
      * A copia nao e usada pelo editor nem e fonte de dados do projeto.
      */
     synchronized File createRuntimeSnapshot(File destinationRoot) throws IOException {
-        return createRuntimeSnapshot(destinationRoot, null, null, null);
-    }
-
-    static final class NodePreviewConflictException extends IOException {
-        NodePreviewConflictException() { super("Node preview source or diagram changed"); }
-    }
-
-    /** Optional Node preview replaces only the copied root main.lua, never the original file. */
-    synchronized File createRuntimeSnapshot(File destinationRoot,
-            EditorRecoveryStore.Target previewTarget, String previewLua,
-            NodeGraph.SourceBinding previewBinding) throws IOException {
-        if ((previewTarget == null) != (previewLua == null)
-                || (previewTarget == null) != (previewBinding == null)
-                || (previewTarget != null && (!recoveryProject().equals(previewTarget.project)
-                        || !"main.lua".equals(previewTarget.path)))) {
-            throw new IOException("Invalid Node preview target");
-        }
-        byte[] generated = previewLua == null ? null : EditorTextCodec.encode(previewLua);
         if (!destinationRoot.isDirectory() && !destinationRoot.mkdirs()) {
             throw new IOException("Nao consegui preparar a pasta temporaria de execucao.");
         }
         try {
             requireNoPendingProjectSaves();
             int[] count = new int[]{0};
-            copyTree(projectRoot, destinationRoot, 0, count, previewTarget, generated, previewBinding);
+            copyTree(projectRoot, destinationRoot, 0, count);
             requireNoPendingProjectSaves();
             if (!new File(destinationRoot, "main.lua").isFile()) {
-                if (previewTarget != null) throw new NodePreviewConflictException();
                 throw new IOException("O projeto nao contem main.lua na raiz.");
             }
             return destinationRoot;
@@ -1044,9 +612,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         }
     }
 
-    private void copyTree(File source, File destination, int depth, int[] count,
-            EditorRecoveryStore.Target previewTarget, byte[] generated,
-            NodeGraph.SourceBinding previewBinding) throws IOException {
+    private void copyTree(File source, File destination, int depth, int[] count) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Projeto profundo demais.");
         List<Entry> children = list(source);
         java.util.Set<String> names = new java.util.HashSet<>();
@@ -1056,27 +622,12 @@ final class ProjectStorage implements CodeEditor.Storage {
             if (!names.add(entry.name)) throw new IOException("Duplicate runtime path");
             if (++count[0] > MAX_ENTRIES) throw new IOException("Projeto grande demais.");
             File out = new File(destination, entry.name);
-            boolean previewMain = previewTarget != null && depth == 0 && "main.lua".equals(entry.name);
-            if (previewMain && (entry.directory || !previewTarget.document.equals(entry.documentId))) {
-                throw new NodePreviewConflictException();
-            }
             if (entry.directory) {
                 if (out.exists() && !out.isDirectory()) deleteLocal(out);
                 if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Nao consegui criar " + out);
-                copyTree(entry.file, out, depth + 1, count, previewTarget, generated, previewBinding);
+                copyTree(entry.file, out, depth + 1, count);
             } else {
                 inspectInterruptedWrite(entry.file);
-                if (previewMain) {
-                    // Recheck actual project content after the UI check, before writing generated bytes.
-                    if (!previewBinding.matchesSource(readText(entry.file, MAX_EDITOR_TEXT_BYTES))
-                            || !previewBinding.matchesMetadata(readNodeMetadata(entry.file)))
-                        throw new NodePreviewConflictException();
-                    if (out.isDirectory()) deleteLocal(out);
-                    try (OutputStream output = new FileOutputStream(out)) {
-                        output.write(generated);
-                    }
-                    continue;
-                }
                 // Re-read every asset: matching identity, size and timestamps do not prove
                 // that its bytes are unchanged.
                 if (out.isDirectory()) deleteLocal(out);

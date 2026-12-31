@@ -14,13 +14,12 @@ horizons-lite takes the CodeLove 1.3.0 source (which we co-created) as its found
 | **Workshop** (`LIB` button) | Browse, install and uninstall classic LÖVE libraries into the project's `lib/` — g3d, Menori, hump, bump.lua, STI, STALKER-X, anim8, tiny-ecs, lighter, shadows, json.lua, lurker — with category filters, offline install, and a deterministic **CHECK** that verifies the real files against the LÖVE 12 API, the require() graph and the project's `lib/` tree |
 | **Console** | A Source-engine style console in the editor: timestamped output, a `>` command line with history, a filter box, and commands such as `run`, `stop`, `open <file>`, `find <text>`, `diag`, `renderer`, `status` |
 | **Find & replace** | The find bar keeps typing focus (typing never jumps into the editor), supports a case toggle, and the extra-keys row types into it. A separate **REPLACE** button opens a draggable floating window with two fields — code to find and replacement — plus Replace, Replace All, a case toggle and a live match counter |
-| **Node editor** (`NODES` button) | The CodeLove 1.4 node system, ported: a node-graph canvas with a catalog, typed parameters, asset picker, physics and graphics previews. Diagrams live in the project as `.codelove/…/*.node` companions and generate the Lua source |
 | **Roadmap** | Settings → *Next update (TODO list)* shows what the next release plans to add |
 | **Renderer report** | Settings shows the backend that actually presented frames (requested Vulkan vs. last run), and the runtime console displays live FPS/frame time/backend |
 
 Everything CodeLove had stays: Lua syntax editor (Sora), SAF project folders, in-game console, `.love` import/export, offline per-game APK/AAB export, themes, languages (EN/PT/ES).
 
-Projects stay **true to the LÖVE engine structure**: `conf.lua` and `main.lua` at the root, whatever files and folders your game needs — the editor imposes no template layout. (The `horizons` node/scene framework and starter game from earlier versions live on in git history, tag `v1.4.0`.)
+Projects stay **true to the LÖVE engine structure**: `conf.lua` and `main.lua` at the root, whatever files and folders your game needs — the editor imposes no template layout. (The `horizons` node/scene framework and starter game from earlier versions, and the node editor of v1.8–v1.11, live on in git history, tags `v1.4.0` and `v1.11.1`.)
 
 ## Repository layout
 

@@ -1,5 +1,29 @@
 # Release notes & signing
 
+## v1.12.0 (node editor removed, crash-safe draft recovery)
+
+- NODE EDITOR REMOVED — the visual scripting system (NODES mode, the
+  `.codelove/…/*.node` sidecars, the node academy and the diagram entries in
+  the + menu and the console) is gone from the app: ~8,000 lines of editor
+  UI, its save journals and its string tables. Editor and project files stay
+  plain LÖVE: `conf.lua` / `main.lua` at the root, hand-written Lua.
+  Existing `.node` files open as ordinary text; the hidden `.codelove`
+  mirror folders are inert and can be deleted. The roadmap drops the
+  "Upstream CodeLove 1.5 node editor" item with it.
+- CRASH-SAFE DRAFT RECOVERY — every dirty tab is journaled to private app
+  storage after an 800 ms typing pause (coalesced per file, fsync'd,
+  cleared the moment the tab is saved, including the silent save when the
+  app leaves the foreground). If the process dies anyway, the next launch
+  offers **Restore** (each file reopens as a dirty tab with the lost text)
+  or **Discard**. Drafts never leave the app and only restore when the file
+  still exists.
+- SMALLER, FASTER START — with the node editor gone, startup no longer
+  loads its view classes, the tools row is just SEARCH / REPLACE plus the
+  live LUA diagnostics chip, and the APK carries fewer resources (371 node
+  strings per language and the blank-nodes template removed).
+- ROADMAP — "Code data tools (rest)" is landed (the draft recovery above);
+  the performance pass keeps the preview-engine cache as its open item.
+
 ## v1.11.1 (preview and node canvas fixes, auto-save, simpler + menu, plain-language help)
 
 - FIXED — "Code preview" and "Organise" in the node editor's More sheet did

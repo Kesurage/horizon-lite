@@ -110,7 +110,7 @@ final class PhysicsFixtureEditor {
         }
     }
 
-    /** Single-line editor field styled like the node editor's, with the given keyboard type. */
+    /** Single-line editor field with the given keyboard type. */
     private static EditText editText(Activity activity, String text, String hint, int inputType) {
         EditText view = new EditText(activity);
         view.setText(text);

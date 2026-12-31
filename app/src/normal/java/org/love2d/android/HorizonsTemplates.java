@@ -118,9 +118,8 @@ final class HorizonsTemplates {
 
     /**
      * v1.10.0: creates a complete game folder from a bundled template:
-     * main.lua (with its node diagram), conf.lua, game.project, README.md and
-     * the game/, assets/, lib/ folders. Diagrams go to the app's standard
-     * .codelove/ sidecar location, so the project opens straight in NODES mode.
+     * main.lua, conf.lua, game.project, README.md and the game/, assets/,
+     * lib/ folders.
      *
      * @return the new project folder, or null (log explains why)
      */
@@ -130,7 +129,6 @@ final class HorizonsTemplates {
         final String folderName = name.trim();
         android.content.res.AssetManager assets = activity.getAssets();
         String assetRoot = "templates/" + templateId;
-        String nodeRoot = "templates/" + templateId + "-nodes";
         try {
             String[] top = assets.list(assetRoot);
             if (top == null || top.length == 0) {
@@ -155,58 +153,11 @@ final class HorizonsTemplates {
                 return null;
             }
             if (!copyAssetDir(assets, assetRoot, storage, folder, "", log)) return null;
-            // Diagrams: templates/<id>-nodes/<dir>_<file>.node -> .codelove/<dir>/<file>.lua.node
-            if (storage != null && storage.contains(folder)) {
-                copyDiagrams(assets, nodeRoot, storage, folder, assetRoot, "", log);
-            }
             return folder;
         } catch (IOException | RuntimeException e) {
             if (log != null) log.append("template copy failed: ").append(e.getMessage()).append('\n');
             return null;
         }
-    }
-
-    private static void copyDiagrams(android.content.res.AssetManager assets, String nodeRoot,
-                                     DirectSafStorage storage, File folder,
-                                     String assetDir, String rel, StringBuilder log) throws IOException {
-        String[] names = assets.list(assetDir);
-        if (names == null) return;
-        for (String name : names) {
-            String childAsset = assetDir + "/" + name;
-            String childRel = rel.isEmpty() ? name : rel + "/" + name;
-            if (!isAssetFile(assets, childAsset)) {
-                copyDiagrams(assets, nodeRoot, storage, folder, childAsset, childRel, log);
-                continue;
-            }
-            if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) continue;
-            String sidecar = childRel.substring(0, childRel.length() - 4).replace('/', '_') + ".node";
-            try (InputStream in = assets.open(nodeRoot + "/" + sidecar)) {
-                String encoded = new String(readAll(in), StandardCharsets.UTF_8);
-                if (!writeDiagram(storage, folder, childRel, encoded)) {
-                    if (log != null) log.append("diagram write failed: ").append(childRel).append('\n');
-                }
-            } catch (IOException noDiagram) {
-                // a plain-text Lua file (conf.lua): nothing to copy
-            }
-        }
-    }
-
-    /**
-     * Writes a diagram where ProjectStorage.nodeMetadata will look for it once
-     * the new folder is the main folder: <root>/.codelove/<dirs>/<file>.lua.node.
-     */
-    private static boolean writeDiagram(DirectSafStorage storage, File root, String rel,
-                                        String encoded) throws IOException {
-        String[] parts = rel.split("/");
-        File dir = ensureFolder(storage, root, NodeGraphStore.DIRECTORY);
-        if (dir == null) return false;
-        for (int i = 0; i < parts.length - 1; i++) {
-            dir = ensureFolder(storage, dir, parts[i]);
-            if (dir == null) return false;
-        }
-        String name = parts[parts.length - 1] + ".node";
-        DirectSafStorage.Entry entry = storage.createFile(dir, name);
-        return entry != null && storage.writeText(entry.file, encoded);
     }
 
     private static File ensureFolder(DirectSafStorage storage, File parent, String name) {
