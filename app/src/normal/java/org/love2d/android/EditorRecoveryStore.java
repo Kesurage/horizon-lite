@@ -173,7 +173,7 @@ final class EditorRecoveryStore {
         return a > 0 && a == b && selected.regionMatches(0, recorded, 0, a + 1);
     }
 
-    private List<Target> pendingTargets(String project, boolean includeLocalHistory) throws IOException {
+    List<Target> pendingTargets(String project, boolean includeLocalHistory) throws IOException {
         synchronized (EditorRecoveryStore.class) {
             LinkedHashMap<String, Target> result = new LinkedHashMap<>();
             File[] files = directory.listFiles();
