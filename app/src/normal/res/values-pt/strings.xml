@@ -683,4 +683,13 @@
     <string name="cl_node_unlock_confirm">Remover o diagrama e manter o código atual como um arquivo Lua normal? O diagrama não poderá ser restaurado.</string>
     <string name="cl_node_unlocked">Desbloqueado: agora é um arquivo Lua normal.</string>
     <string name="cl_node_connect_hint">Arraste a partir de um ponto para conectar. Segure a tela para adicionar um nó ali.</string>
+    <string name="cl_node_help_gestures">Gestos</string>
+    <string name="cl_node_help_point1">Este é o mesmo arquivo que você lê como texto, só desenhado. Cada nó vira Lua normal ao salvar; a visualização de texto de um arquivo de nós é somente leitura para os dois nunca divergirem.</string>
+    <string name="cl_node_help_point2">Um programa começa com um nó de evento: Load roda uma vez, Update roda a cada quadro com dt, Draw pinta a cada quadro. O que segue um evento é a ordem de execução.</string>
+    <string name="cl_node_help_point3">Setas cinzas significam «depois faça isto». Linhas coloridas carregam valores: um nó Random ligado a Set number é «x = random(20, 380)».</string>
+    <string name="cl_node_help_point4">Os nós e o seu Lua colaboram nos dois sentidos: um nó Call executa uma função de qualquer arquivo Lua (game.player:reset) e um nó Function transforma este arquivo em um módulo que o seu Lua carrega com require().</string>
+
+    <string name="cl_add_more">Importar e pastas…</string>
+
+    <string name="cl_node_empty_intro">Este diagrama é o arquivo: salvar escreve o Lua, executar o reproduz. Um evento inicia a cadeia e as ações fazem o trabalho.</string>
 </resources>

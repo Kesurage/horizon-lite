@@ -61,9 +61,8 @@ final class NodeEditorView extends FrameLayout {
         catalog = new NodeEditorCatalog(activity, this, ui);
         parameterDialogs = new NodeParameterDialogs(activity, this, ui);
         grid = new NodeEditorCanvas(activity, this, ui);
-        LayoutParams canvasParams = new LayoutParams(-1, -1);
-        canvasParams.leftMargin = ui.dp(52);
-        addView(grid, canvasParams);
+        // v1.11.1: full-bleed canvas — the old left toolbar's 52dp strip is gone.
+        addView(grid, new LayoutParams(-1, -1));
         hint = new TextView(activity);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(BAR_HEIGHT_DP + 12));
@@ -91,6 +90,13 @@ final class NodeEditorView extends FrameLayout {
         emptyTitle.setTextSize(16);
         emptyTitle.setTypeface(Typeface.DEFAULT_BOLD);
         emptyState.addView(emptyTitle, new LinearLayout.LayoutParams(-2, -2));
+        TextView emptyIntro = new TextView(activity);
+        emptyIntro.setText(activity.getString(R.string.cl_node_empty_intro));
+        emptyIntro.setGravity(Gravity.CENTER);
+        emptyIntro.setTextColor(Workspace.COLOR_FOLDER);
+        emptyIntro.setTextSize(12);
+        emptyIntro.setPadding(ui.dp(34), ui.dp(6), ui.dp(34), 0);
+        emptyState.addView(emptyIntro, new LinearLayout.LayoutParams(-2, -2));
         TextView emptyBody = new TextView(activity);
         emptyBody.setText(activity.getString(R.string.cl_node_empty_canvas_hint));
         emptyBody.setGravity(Gravity.CENTER);
@@ -277,7 +283,12 @@ final class NodeEditorView extends FrameLayout {
             row.setEnabled(enabled[i]);
             row.setAlpha(enabled[i] ? 1f : 0.45f);
             row.setOnClickListener(v -> {
+                // Release the sheet BEFORE the action: Dialog.dismiss() delivers
+                // its listener on the next loop pass, so an action that opens a
+                // second dialog (code preview, organise) would otherwise be
+                // blocked by canOpenNodeMode() and silently do nothing.
                 dialog.dismiss();
+                releaseDialog(dialog);
                 if (session.graph() == current) action.run();
             });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, ui.dp(44));
@@ -360,6 +371,29 @@ final class NodeEditorView extends FrameLayout {
         title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         panel.addView(title, new LinearLayout.LayoutParams(-2, -2));
 
+        int[] intro = {
+            R.string.cl_node_help_point1,
+            R.string.cl_node_help_point2,
+            R.string.cl_node_help_point3,
+            R.string.cl_node_help_point4,
+        };
+        for (int line : intro) {
+            TextView text = new TextView(activity);
+            text.setText(activity.getString(line));
+            text.setTextColor(Workspace.COLOR_TEXT);
+            text.setTextSize(12);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = ui.dp(8);
+            panel.addView(text, lp);
+        }
+        TextView gesturesTitle = new TextView(activity);
+        gesturesTitle.setText(activity.getString(R.string.cl_node_help_gestures));
+        gesturesTitle.setTextColor(Workspace.SHEET_GOLD);
+        gesturesTitle.setTextSize(11);
+        gesturesTitle.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams gesturesLp = new LinearLayout.LayoutParams(-2, -2);
+        gesturesLp.topMargin = ui.dp(14);
+        panel.addView(gesturesTitle, gesturesLp);
         int[] lines = {
             R.string.cl_node_help_add,
             R.string.cl_node_help_press,
@@ -367,7 +401,6 @@ final class NodeEditorView extends FrameLayout {
             R.string.cl_node_help_drop,
             R.string.cl_node_help_edit,
             R.string.cl_node_help_zoom,
-            R.string.cl_node_help_toolbar,
             R.string.cl_node_help_save,
         };
         for (int line : lines) {
@@ -376,7 +409,7 @@ final class NodeEditorView extends FrameLayout {
             text.setTextColor(Workspace.COLOR_MUTED);
             text.setTextSize(12);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = ui.dp(8);
+            lp.topMargin = ui.dp(6);
             panel.addView(text, lp);
         }
 

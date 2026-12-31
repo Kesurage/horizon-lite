@@ -3040,6 +3040,15 @@ public final class Workspace {
         }
     }
 
+    /** The + menu's last entry: imports and folder management. */
+    private void showMoreAddMenu() {
+        ui.choose(activity.getString(R.string.cl_add_more),
+            Arrays.asList(activity.getString(R.string.cl_love_import),
+                activity.getString(R.string.cl_change_main_folder)),
+            activity.getString(R.string.cl_cancel),
+            Arrays.asList(this::chooseLoveImport, this::addExistingProject));
+    }
+
     private void showAddMenu(View anchor) {
         if (importingLove) return;
         if (activeProject == null || activeSafStorage == null) {
@@ -3056,6 +3065,8 @@ public final class Workspace {
         // O botao global cria na raiz; o menu de contexto cria dentro de uma pasta.
         final File folder = activeProject;
 
+        // v1.11.1: four creation actions on top; imports and folder changes
+        // behind one entry — the old six-item list was too much at once.
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
         labels.add(activity.getString(R.string.cl_new_project));
@@ -3066,10 +3077,8 @@ public final class Workspace {
         actions.add(() -> newFolder(folder));
         labels.add(activity.getString(R.string.cl_add_node_diagram_in, folder.getName()));
         actions.add(() -> newNodeDiagram(folder));
-        labels.add(activity.getString(R.string.cl_change_main_folder));
-        actions.add(this::addExistingProject);
-        labels.add(activity.getString(R.string.cl_love_import));
-        actions.add(this::chooseLoveImport);
+        labels.add(activity.getString(R.string.cl_add_more));
+        actions.add(this::showMoreAddMenu);
         ui.showMenu(anchor, labels, actions);
     }
 
@@ -4410,6 +4419,15 @@ public final class Workspace {
         if (activeProject == null) {
             toast(activity.getString(R.string.cl_select_project_hint));
             return;
+        }
+        // v1.11.1: a dirty node diagram is saved before the preview starts, so
+        // Run always plays what is on the canvas, never the last saved edit.
+        if (editor != null) {
+            try {
+                editor.flushActiveDiagram();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Diagram auto-save on run failed", error);
+            }
         }
         if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
         if (activeSafStorage != null) {

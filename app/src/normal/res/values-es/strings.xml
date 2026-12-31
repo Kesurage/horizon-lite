@@ -683,4 +683,13 @@
     <string name="cl_node_unlock_confirm">¿Quitar el diagrama y conservar el código actual como archivo Lua normal? El diagrama no se podrá recuperar.</string>
     <string name="cl_node_unlocked">Desbloqueado: ahora es un archivo Lua normal.</string>
     <string name="cl_node_connect_hint">Arrastra desde un punto para conectar. Mantén pulsado el lienzo para añadir un nodo ahí.</string>
+    <string name="cl_node_help_gestures">Gestos</string>
+    <string name="cl_node_help_point1">Este es el mismo archivo que lees como texto, solo dibujado. Cada nodo se convierte en Lua normal al guardar; la vista de texto de un archivo de nodos es de solo lectura para que nunca se desacuerden.</string>
+    <string name="cl_node_help_point2">Un programa empieza con un nodo de evento: Load corre una vez, Update corre cada fotograma con dt, Draw pinta cada fotograma. Lo que sigue a un evento es el orden de ejecución.</string>
+    <string name="cl_node_help_point3">Las flechas grises significan «luego haz esto». Las líneas de color llevan valores: un nodo Random conectado a Set number es «x = random(20, 380)».</string>
+    <string name="cl_node_help_point4">Los nodos y tu Lua colaboran en ambos sentidos: un nodo Call ejecuta una función de cualquier archivo Lua (game.player:reset) y un nodo Function convierte este archivo en un módulo que tu Lua carga con require().</string>
+
+    <string name="cl_add_more">Importar y carpetas…</string>
+
+    <string name="cl_node_empty_intro">Este diagrama es el archivo: guardar escribe el Lua, ejecutar lo reproduce. Un evento inicia la cadena y las acciones hacen el trabajo.</string>
 </resources>

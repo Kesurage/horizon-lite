@@ -2221,6 +2221,13 @@ final class CodeEditor {
     /** Leaves canvas mode without touching tabs (tab switch / close / empty). */
     private void exitNodeModeForSwitch() {
         if (!nodeMode) return;
+        // The text tab shows the saved file: save the diagram first so the
+        // two views of the same file cannot disagree.
+        try {
+            flushActiveDiagram();
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Diagram auto-save on switch failed", error);
+        }
         nodeMode = false;
         if (nodeEditor != null) {
             nodeEditor.closeTransientEditors();
@@ -2581,6 +2588,29 @@ final class CodeEditor {
         }, () -> { });
     }
 
+    /**
+     * v1.11.1: saves a dirty diagram automatically. Run (preview) and leaving
+     * NODES mode both call this, so the code that runs and the text you read
+     * always match the canvas — the Save entry lives in the More menu and
+     * hunting for it left previews running one edit behind.
+     */
+    void flushActiveDiagram() {
+        if (nodeEditor == null || file == null || nodeStorage == null) return;
+        NodeGraph graph = nodeEditor.currentGraph();
+        if (graph == null || !nodeEditor.isCurrentGraph(graph) || !graph.isDirty()) return;
+        NodeGraph.SourceBinding binding = nodeEditor.playbackBinding();
+        if (binding == null || binding.metadata == null) return;
+        nodeAutosaving = true;
+        try {
+            saveNodeDiagram(graph, binding.metadata);
+        } finally {
+            nodeAutosaving = false;
+        }
+    }
+
+    /** Set while flushActiveDiagram() runs, so the save notice is skipped. */
+    private boolean nodeAutosaving;
+
     /** Writes the generated Lua plus its diagram metadata, then reloads. */
     private void saveNodeDiagram(NodeGraph graph, String previousMetadata) {
         if (!nodeMode || file == null || nodeStorage == null || nodeEditor == null
@@ -2617,7 +2647,8 @@ final class CodeEditor {
             nodePlainCache.remove(file.getAbsolutePath());
             reloadNodeDocument();
             updateNodeOwnedState();
-            CodeLoveNotice.success(activity, R.string.cl_node_saved);
+            // v1.11.1: auto-saves are silent — the save chip already updates.
+            if (!nodeAutosaving) CodeLoveNotice.success(activity, R.string.cl_node_saved);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot save node diagram", error);
             CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);

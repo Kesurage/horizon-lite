@@ -63,6 +63,7 @@ final class NodeEditorCanvas extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path line = new Path();
     private final RectF rect = new RectF();
+    private final RectF nodeRect = new RectF();
     private final ScaleGestureDetector pinch;
     private float zoom = 1f, offsetX, offsetY, lastX, lastY, startX, startY;
     private boolean panning, connecting, moved, multiTouch, editingTap;
@@ -318,28 +319,25 @@ final class NodeEditorCanvas extends View {
         float height = height(n);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Workspace.COLOR_PANEL);
-        rect.set(x, y, x + W, y + height);
-        c.drawRoundRect(rect, 9, 9, paint);
-        // Tint only the header (rounded top, square bottom) without clipPath,
-        // which is very slow on phone GPUs. Same look, two rectangles.
+        nodeRect.set(x, y, x + W, y + height);
+        c.drawRoundRect(nodeRect, 9, 9, paint);
+        // v1.11.1: tint only the header — rounded top corners, square bottom —
+        // with three cheap rectangles instead of clipPath (which is slow on
+        // phone GPUs). nodeRect keeps the full node bounds for the outline.
         int header = (accent & 0x00FFFFFF) | (Workspace.isLightTheme() ? 0x22000000 : 0x33000000);
         rect.set(x, y, x + W, y + 28);
         paint.setColor(header);
         c.drawRoundRect(rect, 9, 9, paint);
-        paint.setColor(header);
         c.drawRect(x, y + 14, x + W, y + 28, paint);
+        // The accent bar on the left edge follows the same shape.
+        rect.set(x, y, x + 4, y + 28);
         paint.setColor(accent);
+        c.drawRoundRect(rect, 2, 2, paint);
         c.drawRect(x, y + 14, x + 4, y + 28, paint);
-        rect.set(x + 1, y + 1, x + 13, y + 27);
-        paint.setColor(accent);
-        c.drawRoundRect(rect, 6, 6, paint);
-        c.drawRect(x + 6, y + 14, x + 13, y + 27, paint);
-        paint.setColor(header);
-        c.drawRect(x + 8, y + 14, x + W, y + 28, paint);
         paint.setColor(n == selected ? Workspace.COLOR_FOLDER : Workspace.COLOR_BORDER);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(n == selected ? 1.6f : 1f);
-        c.drawRoundRect(rect, 9, 9, paint);
+        c.drawRoundRect(nodeRect, 9, 9, paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setTypeface(Typeface.DEFAULT_BOLD);
         paint.setTextSize(12.5f);

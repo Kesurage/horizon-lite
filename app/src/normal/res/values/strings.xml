@@ -689,4 +689,14 @@ LöVE is distributed under the zlib license. The app also uses other free librar
     <string name="cl_node_unlock_confirm">Remove the diagram and keep the current code as a normal Lua file? The diagram cannot be restored.</string>
     <string name="cl_node_unlocked">Unlocked: this is now a plain Lua file.</string>
     <string name="cl_node_connect_hint">Drag from a dot to connect. Long-press the canvas to add a node there.</string>
+    <!-- v1.11.1: plain-language explanation of the two editors -->
+    <string name="cl_node_help_gestures">Gestures</string>
+    <string name="cl_node_help_point1">This is the same file you read as text — just drawn as a picture. Every node becomes ordinary Lua when you save, and the text view of a node file is read-only so the two can never disagree.</string>
+    <string name="cl_node_help_point2">A program starts with an event node: Load runs once, Update runs every frame with dt, Draw paints every frame. What follows an event is the order your code runs in.</string>
+    <string name="cl_node_help_point3">Grey arrows between nodes mean "then do this". Coloured lines carry values: a Random node feeding a Set number node is "x = random(20, 380)".</string>
+    <string name="cl_node_help_point4">Nodes and your own Lua work together both ways: a Call node runs a function from any Lua file (game.player:reset), and a Function node turns this file into a module that your Lua loads with require().</string>
+
+    <string name="cl_add_more">Import &amp; folders…</string>
+
+    <string name="cl_node_empty_intro">This diagram is the file: save writes the Lua, run plays it. Events start a chain, actions do the work.</string>
 </resources>

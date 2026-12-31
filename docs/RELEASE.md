@@ -1,5 +1,27 @@
 # Release notes & signing
 
+## v1.11.1 (preview and node canvas fixes, auto-save, simpler + menu, plain-language help)
+
+- FIXED — "Code preview" and "Organise" in the node editor's More sheet did
+  nothing: the sheet released itself one message later than the action ran,
+  so the app refused to open a second dialog. The sheet now releases first.
+- FIXED — node outlines were drawn around the wrong rectangle (the header
+  patch of v1.11.0 left the wrong bounds), which made every node look
+  broken; the header tint is also cleaner and still clipPath-free.
+- FIXED — the node canvas was inset 52dp on the left (the ghost of the old
+  side toolbar): the canvas is now full-bleed above the bottom bar.
+- RUN ALWAYS PLAYS THE CANVAS — a dirty diagram is saved automatically when
+  you press Run and when you leave NODES mode, so the preview and the text
+  view can never lag one edit behind. Manual save stays in More.
+- SIMPLER + MENU — New game project, New file, New folder, New node diagram,
+  then one "Import & folders…" entry for .love import and changing the main
+  folder (the old list had six items at once).
+- PLAIN-LANGUAGE HELP — the node editor's help sheet now opens with the four
+  things that make the system click: same file two views, events start the
+  chain, grey arrows order and coloured lines carry values, and how nodes
+  call your Lua (and become modules your Lua requires). The empty canvas
+  repeats the model in one line.
+
 ## v1.11.0 (node editor rework: one bottom bar, fit-to-screen, Functions & Lua nodes, clear text sync, faster start)
 
 - NODE EDITOR UI — reworked for phones in both orientations:
